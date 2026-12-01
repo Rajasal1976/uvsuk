@@ -679,7 +679,7 @@ export function mountApplication(root, config, opts = {}) {
     if (step.id === 'documents') {
       stage.querySelectorAll('.ap-up').forEach((card) => {
         const u = card.dataset.slot === 'passport' ? { required: true, label: 'Passport photo page' } : card._upload;
-        if (u.required && !files[card.dataset.slot]) flag(card, `Add your ${u.label.toLowerCase()}`, card.querySelector('label.btn'));
+        if (u.required && !files[card.dataset.slot]) flag(card, `Add your ${(/^[A-Z0-9]{2}/.test(u.label) ? u.label : u.label.charAt(0).toLowerCase() + u.label.slice(1))}`, card.querySelector('label.btn'));
       });
       const sum = activeFiles().reduce((a, [, f]) => a + f.size, 0);
       if (sum > MAX_PERSON_TOTAL) errors.push({ msg: `Your documents add up to ${fmtSize(sum)}. Please remove or shrink some so they total under ${fmtSize(MAX_PERSON_TOTAL)}.`, el: null });

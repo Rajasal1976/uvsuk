@@ -40,7 +40,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/apply/evisa/?destination=Thailand",
+  "applyButton": "/apply/thailand-visa/",
   "country": "Thailand",
   "focusKeyword": "Thailand visa",
   "sortKey": "1 thailand 1 thailand visa",

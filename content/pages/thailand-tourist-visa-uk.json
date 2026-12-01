@@ -36,7 +36,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/apply/evisa/?destination=Thailand&visaType=Tourism",
+  "applyButton": "/apply/thailand-visa/?visaType=Tourist%20e-Visa%20%2860%20days%29",
   "country": "Thailand",
   "focusKeyword": "Thailand tourist visa",
   "sortKey": "1 thailand 2 thailand-tourist-visa-uk",

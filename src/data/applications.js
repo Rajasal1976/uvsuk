@@ -784,7 +784,7 @@ const indiaRegular = {
 
 // ---------- eVisas for other countries ----------
 // Countries in the general eVisa form: every eVisa country except those with their own form.
-const ownForm = new Set(['India', 'Sri Lanka', 'Saudi Arabia', 'USA']);
+const ownForm = new Set(['India', 'Sri Lanka', 'Saudi Arabia', 'USA', 'Thailand']);
 const evisaCountries = evisaContinents.flatMap((k) => k.countries).filter((x) => !ownForm.has(x.name)).map((x) => x.name);
 const evisa = {
   slug: 'evisa',
@@ -1094,7 +1094,95 @@ const nigeria = {
   ],
 };
 
-export const applications = [china, india, indiaTransfer, sriLanka, japan, nigeria, schengen, usa, saudi, ghana, russia, indiaRegular, evisa, legalisation, indianPassport, secondPassport];
+// ---------- Thailand (Tourist e-Visa, Business Non-B, DTV, Family Non-O, Retirement O-A / O-X) ----------
+// Every document on each Thailand page's Documents table is a must, so all boxes here are required.
+// The upload labels match the page tables' wording, so the page's list isn't asked for twice.
+const TH_TOURIST = 'Tourist e-Visa (60 days)';
+const TH_BUSINESS = 'Business visa (Non-Immigrant B)';
+const TH_DTV = 'Destination Thailand Visa (DTV)';
+const TH_FAMILY = 'Family visa (Non-Immigrant O)';
+const TH_RETIRE = 'Retirement visa (O-A / O-X)';
+const thType = (is) => ({ name: 'visaType', is });
+const thailand = {
+  slug: 'thailand-visa',
+  title: 'Thailand visa application',
+  country: 'Thailand',
+  code: 'TH',
+  pageUrl: '/thailand-visa-uk/',
+  description: 'Apply for your Thailand Tourist e-Visa, Business (Non-B), DTV, Family (Non-O) or Retirement visa. Upload your passport and documents and we’ll complete and check your application.',
+  minutes: 10,
+  notice: 'British passport holders can visit Thailand visa-free for up to 30 days for tourism only. Business trips, longer stays, family and retirement need a visa.',
+  steps: [
+    passportStep([], passportScanFields),
+    {
+      id: 'trip',
+      title: 'Your visa and trip',
+      fields: [
+        { name: 'visaType', label: 'Which Thailand visa do you need?', type: 'radio', required: true, options: [TH_TOURIST, TH_BUSINESS, TH_DTV, TH_FAMILY, TH_RETIRE] },
+        { name: 'entries', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry (valid 3 months)', 'Multiple entry (valid 6 months)'], showIf: thType(TH_TOURIST) },
+        { name: 'entriesBusiness', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry (valid 3 months)', 'Multiple entry (valid 1 year)'], showIf: thType(TH_BUSINESS) },
+        { name: 'entriesFamily', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry', 'Multiple entry'], showIf: thType(TH_FAMILY) },
+        { name: 'retirementType', label: 'Which retirement visa?', type: 'radio', required: true, options: ['O-A (usually 1 year)', 'O-X (up to 10 years)', 'Not sure, please advise'], showIf: thType(TH_RETIRE) },
+        yesNo('aged50', 'Are you aged 50 or over?', { showIf: thType(TH_RETIRE), hint: 'Thai retirement visas are for people aged 50 and over.' }),
+        { name: 'dtvRoute', label: 'What is your DTV for?', type: 'radio', required: true, options: ['Remote work for a company or clients outside Thailand', 'Freelance / digital nomad', 'Thai activity (Muay Thai, cooking, wellness or other course)', 'Medical treatment'], showIf: thType(TH_DTV) },
+        { name: 'dtvProvider', label: 'Name of the course, camp, school or hospital in Thailand', type: 'text', required: true, showIf: { name: 'dtvRoute', is: ['Thai activity (Muay Thai, cooking, wellness or other course)', 'Medical treatment'] } },
+        { name: 'arrivalDate', label: 'Date you plan to arrive in Thailand', type: 'date', required: true, half: true },
+        { name: 'departureDate', label: 'Date you plan to leave', type: 'date', required: true, half: true, showIf: thType([TH_TOURIST, TH_BUSINESS]) },
+        { name: 'portOfEntry', label: 'Airport or border where you’ll arrive', type: 'text', required: true, hint: 'For example Bangkok Suvarnabhumi or Phuket.' },
+        { name: 'thailandAddress', label: 'Address where you’ll stay in Thailand', type: 'textarea', required: true, hint: 'Hotel, rented home or your family’s address.' },
+        // Business
+        { name: 'thaiCompany', label: 'Name of the Thai company you’re visiting', type: 'text', required: true, showIf: thType(TH_BUSINESS) },
+        { name: 'thaiCompanyContact', label: 'Contact person at the Thai company, with their phone or email', type: 'text', required: true, showIf: thType(TH_BUSINESS) },
+        { name: 'businessPurpose', label: 'What will you do on this trip?', type: 'textarea', required: true, showIf: thType(TH_BUSINESS), hint: 'For example meetings, a conference, inspecting a factory or starting a job.' },
+        // Family
+        { name: 'thaiFamilyName', label: 'Full name of your Thai family member', type: 'text', required: true, half: true, showIf: thType(TH_FAMILY) },
+        { name: 'thaiFamilyRelationship', label: 'Their relationship to you', type: 'select', required: true, half: true, options: ['Husband or wife', 'Child', 'Parent', 'Other family member'], showIf: thType(TH_FAMILY) },
+        yesNo('visitedThailand', 'Have you been to Thailand before?'),
+        { name: 'lastThaiVisa', label: 'Date of your last visit and visa used', type: 'text', showIf: { name: 'visitedThailand', is: 'Yes' }, hint: 'For example “March 2025, visa-free”.' },
+      ],
+    },
+    work,
+    contactStep(),
+  ],
+  docsIntro: {
+    [TH_TOURIST]: 'For the Tourist e-Visa you need a recent colour photo, bank statements (usually no older than 30 days), return or onward flights and your accommodation. Every document below must be uploaded.',
+    [TH_BUSINESS]: 'For the business visa you need an invitation letter from the Thai company with its registration documents, a letter from your UK employer, bank statements and your flights. Every document below must be uploaded.',
+    [TH_DTV]: 'For the DTV you need proof of funds at the required level and evidence of your remote work or your Thai activity booking. Every document below must be uploaded.',
+    [TH_FAMILY]: 'For the family visa you need your marriage or birth certificate, your Thai family member’s ID card or passport and bank statements. Every document below must be uploaded.',
+    [TH_RETIRE]: 'For a retirement visa you need proof of income or savings, health insurance that meets the Thai rules, a police certificate and a medical certificate. Every document below must be uploaded.',
+  },
+  uploads: [
+    { name: 'photo', label: 'Photo', hint: 'Recent colour passport photo, plain light background.', required: true },
+    ukStatusDoc('doc1'),
+    { name: 'doc2', label: 'Flight booking', hint: 'Return or onward flights.', required: true, showIf: thType([TH_TOURIST, TH_BUSINESS]) },
+    ...byVisa('doc3', {
+      [TH_TOURIST]: { label: 'Accommodation', hint: 'Hotel bookings for your stay, or an invitation from your host.', required: true },
+      [TH_BUSINESS]: { label: 'Invitation letter', hint: 'From the Thai company, on its letterhead.', required: true },
+      [TH_DTV]: { label: 'Remote work or activity evidence', hint: 'Employment contract, company documents, or a booking with a course or camp.', required: true },
+      [TH_FAMILY]: { label: 'Marriage or birth certificate', hint: 'Showing your relationship to your Thai family member.', required: true },
+      [TH_RETIRE]: { label: 'Proof of income or savings', hint: 'Bank statements or pension evidence at the required level.', required: true },
+    }),
+    ...byVisa('doc4', {
+      [TH_BUSINESS]: { label: 'Registration documents for the Thai company', hint: 'Company registration certificate and list of shareholders, signed by the director.', required: true },
+      [TH_FAMILY]: { label: 'Family member’s ID', hint: 'Thai ID card or passport of your spouse or family member.', required: true },
+      [TH_RETIRE]: { label: 'Health insurance', hint: 'Meeting the Thai requirements for long stays.', required: true },
+    }),
+    ...byVisa('doc5', {
+      [TH_BUSINESS]: { label: 'Employer letter', hint: 'From your UK employer, confirming your role and the trip.', required: true },
+      [TH_RETIRE]: { label: 'Police certificate', hint: 'Recent ACRO police certificate.', required: true },
+    }),
+    ...byVisa('doc6', {
+      [TH_TOURIST]: { label: 'Bank statements', hint: 'Recent statements, usually no older than 30 days, showing your name and address.', required: true },
+      [TH_BUSINESS]: { label: 'Bank statements', hint: 'Recent statements showing your name and address.', required: true },
+      [TH_DTV]: { label: 'Proof of funds', hint: 'Bank statements at the required level.', required: true },
+      [TH_FAMILY]: { label: 'Bank statements', hint: 'Recent statements showing your name and address.', required: true },
+      [TH_RETIRE]: { label: 'Medical certificate', hint: 'Recent medical certificate.', required: true },
+    }),
+    other,
+  ],
+};
+
+export const applications = [china, india, indiaTransfer, sriLanka, thailand, japan, nigeria, schengen, usa, saudi, ghana, russia, indiaRegular, evisa, legalisation, indianPassport, secondPassport];
 export const applicationBySlug = Object.fromEntries(applications.map((a) => [a.slug, a]));
 export const declaration = declarationNote;
 // Upload fields registered with Netlify. status2 is the second proof-of-UK-status page (e.g. a travel

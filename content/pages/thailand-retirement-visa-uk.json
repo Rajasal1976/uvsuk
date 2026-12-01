@@ -36,7 +36,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/thailand-visa/?visaType=Retirement%20visa%20%28O-A%20%2F%20O-X%29",
   "country": "Thailand",
   "focusKeyword": "Thailand retirement visa",
   "sortKey": "1 thailand 2 thailand-retirement-visa-uk",
@@ -80,12 +80,12 @@
     {
       "document": "Police certificate",
       "details": "Recent ACRO police certificate",
-      "needed": "If applicable"
+      "needed": "Required"
     },
     {
       "document": "Medical certificate",
       "details": "Recent medical certificate",
-      "needed": "If applicable"
+      "needed": "Required"
     }
   ],
   "purposeLabel": "Retirement (O-A / O-X)",

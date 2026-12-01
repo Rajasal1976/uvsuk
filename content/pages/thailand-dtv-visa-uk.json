@@ -40,7 +40,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/thailand-visa/?visaType=Destination%20Thailand%20Visa%20%28DTV%29",
   "country": "Thailand",
   "focusKeyword": "Destination Thailand Visa",
   "sortKey": "1 thailand 2 thailand-dtv-visa-uk",
