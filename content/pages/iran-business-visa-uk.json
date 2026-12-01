@@ -46,7 +46,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice/iran",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/iran-visa/?visaType=Business%20visa",
   "country": "Iran",
   "sortKey": "1 iran 2 iran business",
   "focusKeyword": "Iran business visa",

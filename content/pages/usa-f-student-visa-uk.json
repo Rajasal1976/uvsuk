@@ -36,7 +36,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=F-1%20student%20visa",
   "country": "USA",
   "focusKeyword": "F-1 student visa",
   "sortKey": "1 usa 2 usa-f-student-visa-uk",

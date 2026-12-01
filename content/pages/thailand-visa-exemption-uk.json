@@ -40,7 +40,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/thailand-visa/?visaType=Digital%20Arrival%20Card%20%28visa-free%20entry%29",
   "country": "Thailand",
   "focusKeyword": "Thailand visa-free",
   "sortKey": "1 thailand 2 thailand-visa-exemption-uk",
@@ -64,7 +64,7 @@
     {
       "document": "Thailand Digital Arrival Card",
       "details": "Completed online within 72 hours before arrival (free)",
-      "needed": "Required"
+      "needed": "We prepare"
     },
     {
       "document": "Return or onward ticket",

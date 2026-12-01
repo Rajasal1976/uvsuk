@@ -43,7 +43,7 @@
     }
   ],
   "govuk": "https://immigration.gov.ng/",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/nigeria-visa/?visaType=STR%20work%20visa",
   "country": "Nigeria",
   "sortKey": "1 nigeria 3 nigeria-str-work-visa-uk",
   "prices": [

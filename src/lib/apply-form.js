@@ -679,7 +679,7 @@ export function mountApplication(root, config, opts = {}) {
     if (step.id === 'documents') {
       stage.querySelectorAll('.ap-up').forEach((card) => {
         const u = card.dataset.slot === 'passport' ? { required: true, label: 'Passport photo page' } : card._upload;
-        if (u.required && !files[card.dataset.slot]) flag(card, `Add your ${(/^[A-Z0-9]{2}/.test(u.label) ? u.label : u.label.charAt(0).toLowerCase() + u.label.slice(1))}`, card.querySelector('label.btn'));
+        if (u.required && !files[card.dataset.slot]) flag(card, `Add your ${(/^[A-Z0-9]{2}/.test(u.label) ? u.label : u.label.charAt(0).toLowerCase() + u.label.slice(1)).replace(/^your\s+/i, '')}`, card.querySelector('label.btn'));
       });
       const sum = activeFiles().reduce((a, [, f]) => a + f.size, 0);
       if (sum > MAX_PERSON_TOTAL) errors.push({ msg: `Your documents add up to ${fmtSize(sum)}. Please remove or shrink some so they total under ${fmtSize(MAX_PERSON_TOTAL)}.`, el: null });
@@ -893,9 +893,16 @@ export function mountApplication(root, config, opts = {}) {
           total > 1 ? `Group reference: ${base} (person ${i + 1} of ${total}: ${names.join(', ')})` : null,
           `Submitted: ${new Date().toLocaleString('en-GB')}`,
           'Declarations accepted: information true and complete; terms and conditions and privacy policy; understands Unique Visa Services is a private agency, not an embassy or government office, and that our fee is in addition to the official fee'].filter(Boolean);
+        // The country the client wants, shown first (and in capitals) in every email and in the back office.
+        // Forms for several countries keep it in an answer (eVisa: destination, Schengen: mainCountry).
+        const mainAns = people[0].answers;
+        const countryName = String(mainAns.destination || mainAns.mainCountry || mainAns.useCountry || (/^other countries$/i.test(config.country || '') ? '' : config.country) || '').trim();
+        const visaName = String(mainAns.visaType || '').trim();
+        const headline = [countryName.toUpperCase(), visaName].filter(Boolean).join(' – ') || config.title;
         for (let k = 0; k < parts; k++) {
           const fd = new FormData();
           fd.append('form-name', config.slug);
+          fd.append('country', countryName);
           fd.append('applicant_name', name);
           fd.append('email', answers.email || people[0].answers.email || '');
           fd.append('phone', answers.phone || people[0].answers.phone || '');
@@ -914,11 +921,11 @@ export function mountApplication(root, config, opts = {}) {
           fd.append('company_address', isCo ? String(main.companyAddress || '').trim() : '');
           fd.append('newsletter', main.newsletter === 'Yes' ? 'Yes' : 'No');
           const partTag = parts > 1 ? ` – documents part ${k + 1} of ${parts}` : '';
-          fd.append('subject', `${config.title}: ${name} (${ref})${partTag}`);
+          fd.append('subject', `${headline}: ${name} (${ref})${partTag}`);
           fd.append('summary', (k === 0
-            ? [...header, ...summaryLines(), '', 'DOCUMENTS ATTACHED', '', ...list.map(([slot, f], n) => `${n + 1}. ${slotInfo(slot).label}\n${f.name}\n`), parts > 1 ? `\n(Documents sent in ${parts} parts with the same reference.)` : '',
+            ? [`>>> ${headline} <<<`, '', ...header, ...summaryLines(), '', 'DOCUMENTS ATTACHED', '', ...list.map(([slot, f], n) => `${n + 1}. ${slotInfo(slot).label}\n${f.name}\n`), parts > 1 ? `\n(Documents sent in ${parts} parts with the same reference.)` : '',
               ...(stillToSend.length ? ['', 'DOCUMENTS STILL TO SEND', '', ...stillToSend.map((l, n) => `${n + 1}. ${l}`)] : [])]
-            : [...header, `Documents part ${k + 1} of ${parts}.`]).join('\n'));
+            : [`>>> ${headline} <<<`, '', ...header, `Documents part ${k + 1} of ${parts}.`]).join('\n'));
           fd.append('bot-field', '');
           // Name each file after the document it is, e.g. "KHAN - Invitation letter from the Chinese company.pdf"
           for (const [slot, f] of batches[k]) {

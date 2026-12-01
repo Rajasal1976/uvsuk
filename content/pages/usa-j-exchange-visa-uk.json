@@ -44,7 +44,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=J-1%20exchange%20visa",
   "country": "USA",
   "focusKeyword": "J-1 visa",
   "sortKey": "1 usa 2 usa-j-exchange-visa-uk",

@@ -40,7 +40,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=P%20athletes%20%26%20entertainers",
   "country": "USA",
   "focusKeyword": "P visa",
   "sortKey": "1 usa 2 usa-p-visa-uk",

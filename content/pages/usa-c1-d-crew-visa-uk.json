@@ -36,7 +36,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=C1%2FD%20crew%20visa",
   "country": "USA",
   "focusKeyword": "C1/D crew visa",
   "sortKey": "1 usa 2 usa-c1-d-crew-visa-uk",

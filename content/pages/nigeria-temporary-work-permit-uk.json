@@ -43,7 +43,7 @@
     }
   ],
   "govuk": "https://immigration.gov.ng/",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/nigeria-visa/?visaType=Temporary%20Work%20Permit%20%28TWP%29",
   "country": "Nigeria",
   "sortKey": "1 nigeria 3 nigeria-temporary-work-permit-uk",
   "prices": [

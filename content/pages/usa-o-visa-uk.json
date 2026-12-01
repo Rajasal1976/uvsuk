@@ -40,7 +40,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=O-1%20extraordinary%20ability",
   "country": "USA",
   "focusKeyword": "O-1 visa",
   "sortKey": "1 usa 2 usa-o-visa-uk",

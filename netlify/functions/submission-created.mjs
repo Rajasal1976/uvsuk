@@ -42,7 +42,7 @@ export function buildEmail(data) {
   // Names read from passports are in capitals: "HENOK" -> "Henok"
   const first = (name.split(/\s+/)[0] || '').toLowerCase().replace(/(^|[-'])\p{L}/gu, (c) => c.toUpperCase());
   const subjectLine = String(data.subject || '');
-  const title = subjectLine.includes(':') ? subjectLine.split(':')[0].trim() : 'Application';
+  const title = String(data.form_title || '').trim() || (subjectLine.includes(':') ? subjectLine.split(':')[0].trim() : 'Application');
   // "Document legalisation request" -> "document legalisation request", but keep "China visa application"
   const formTitle = /^(Document|Second|Transfer|Online|Application|Client)\b/.test(title) ? title.charAt(0).toLowerCase() + title.slice(1) : title;
   const groupRef = (String(data.summary || '').match(/Group reference: (\S+)/) || [])[1] || '';

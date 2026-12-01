@@ -59,22 +59,22 @@ export async function push(names, note, { strict = false } = {}) {
 }
 
 // Email the named people (or everyone with an address in Settings › Diary people)
-export async function email(people, names, subject, text, attachments = []) {
+export async function email(people, names, subject, text, attachments = [], html = '') {
   const user = process.env.ZOHO_SMTP_USER, pass = process.env.ZOHO_SMTP_PASS;
   const to = (people || []).filter((p) => p.email && (!names?.length || names.includes(p.name)));
   if (!user || !pass || !to.length) return { sent: 0 };
   const transport = nodemailer.createTransport({ host: process.env.ZOHO_SMTP_HOST || 'smtp.zoho.com', port: 465, secure: true, auth: { user, pass } });
   let sent = 0;
   for (const p of to) {
-    try { await transport.sendMail({ from: `"UVS back office" <${user}>`, to: p.email, subject, text: `${text}\n\nOpen the back office: ${SITE}/office/`, attachments }); sent++; }
+    try { await transport.sendMail({ from: `"UVS back office" <${user}>`, to: p.email, subject, text: `${text}\n\nOpen the back office: ${SITE}/office/`, attachments, ...(html ? { html } : {}) }); sent++; }
     catch (e) { console.error('Alert email failed:', e.message); }
   }
   return { sent };
 }
 
 // Both at once; never lets a failed alert break what the person was doing
-export async function alert(people, names, note, emailText, attachments) {
-  try { await Promise.all([push(names, note), emailText ? email(people, names, note.title, emailText, attachments) : null]); }
+export async function alert(people, names, note, emailText, attachments, html = '') {
+  try { await Promise.all([push(names, note), emailText ? email(people, names, note.title, emailText, attachments, html) : null]); }
   catch (e) { console.error('Alert failed:', e.message); }
 }
 
@@ -87,9 +87,22 @@ export function messageAlert(people, m, photo) {
     photo ? [{ filename: `screenshot.${photo.type.split('/')[1] === 'jpeg' ? 'jpg' : photo.type.split('/')[1]}`, content: Buffer.from(photo.bytes), contentType: photo.type }] : []);
 }
 
+const escHtml = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// The country (and visa) goes first, in capitals and bold, so it's seen without scrolling.
 export function applicationAlert(people, rec) {
   const name = String(rec.name || 'New client').toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (c) => c.toUpperCase());
   const what = rec.formTitle || rec.service || 'application';
-  return alert(people, [], { title: `New application: ${name}`, body: `${what} · Ref ${rec.ref}`, url: `/office/#app/${encodeURIComponent(rec.ref)}`, tag: `app-${rec.ref}` },
-    [`A new application has come in from the website.`, '', `Name: ${name}`, `Form: ${what}`, `Reference: ${rec.ref}`, rec.phone ? `Phone: ${rec.phone}` : '', rec.email ? `Email: ${rec.email}` : ''].filter(Boolean).join('\n'));
+  const country = String(rec.country || '').toUpperCase();
+  const headline = [country, rec.service].filter(Boolean).join(' – ') || what;
+  const rows = [['Name', name], ['Form', what], ['Reference', rec.ref], ['Phone', rec.phone], ['Email', rec.email]].filter(([, v]) => v);
+  const url = `${SITE}/office/#app/${encodeURIComponent(rec.ref)}`;
+  const html = `<!doctype html><html><body style="font-family:Arial,Helvetica,sans-serif;color:#1F2A24;font-size:15px">
+<p style="margin:0 0 4px;font-size:13px;color:#555">New application from the website</p>
+<p style="margin:0 0 16px;font-size:24px;font-weight:bold;color:#14532D">${escHtml(headline)}</p>
+<table style="border-collapse:collapse">${rows.map(([k, v]) => `<tr><td style="padding:3px 14px 3px 0;color:#555">${k}</td><td style="padding:3px 0"><strong>${escHtml(v)}</strong></td></tr>`).join('')}</table>
+<p style="margin:18px 0 0"><a href="${url}" style="background:#14532D;color:#fff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:bold">Open in the back office</a></p>
+</body></html>`;
+  return alert(people, [], { title: `New application: ${headline} – ${name}`, body: `${what} · Ref ${rec.ref}`, url: `/office/#app/${encodeURIComponent(rec.ref)}`, tag: `app-${rec.ref}` },
+    [headline, '', `A new application has come in from the website.`, '', `Name: ${name}`, `Form: ${what}`, `Reference: ${rec.ref}`, rec.phone ? `Phone: ${rec.phone}` : '', rec.email ? `Email: ${rec.email}` : ''].filter((l, i) => l || i === 1 || i === 3).join('\n'), [], html);
 }

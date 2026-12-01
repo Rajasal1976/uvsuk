@@ -14,6 +14,7 @@ const allForms = [...applications, ...clientForms];
   {allForms.map((a) => (
     <form name={a.slug} data-netlify="true" netlify-honeypot="bot-field" enctype="multipart/form-data" hidden>
       <input type="hidden" name="form-name" value={a.slug} />
+      <input type="text" name="country" />
       <input type="text" name="applicant_name" />
       <input type="email" name="email" />
       <input type="tel" name="phone" />

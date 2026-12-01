@@ -22,7 +22,7 @@ export function groupRef(ref) { return clean(ref, 60).replace(/-P\d+$/i, ''); }
 export function summarise(a) {
   const openReminders = (a.reminders || []).filter((r) => !r.done).sort((x, y) => String(x.due).localeCompare(String(y.due)));
   return {
-    ref: a.ref, name: a.name, email: a.email, phone: a.phone, service: a.service, formTitle: a.formTitle,
+    ref: a.ref, name: a.name, email: a.email, phone: a.phone, service: a.service, formTitle: a.formTitle, country: a.country || '',
     companyName: a.companyName, status: a.status, received: a.received, updated: a.updated,
     visaExpiry: a.visaExpiry || '', expiryReminded: a.expiryReminded || '',
     nextReminder: openReminders[0] ? { due: openReminders[0].due, text: openReminders[0].text } : null,
@@ -71,6 +71,7 @@ export function recordFromSubmission(data, existing) {
     source: 'website',
     form: clean(data['form-name'] || data.form_name, 80),
     formTitle: clean(data.form_title, 200) || clean(String(data.subject || '').split(':')[0], 200),
+    country: clean(data.country, 100),
     pageUrl: clean(data.page_url, 200),
     service: clean(data.visa_type, 200),
     received: new Date().toISOString(),

@@ -36,7 +36,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/usa-visa/?visaType=I%20media%20visa",
   "country": "USA",
   "focusKeyword": "I media visa",
   "sortKey": "1 usa 2 usa-i-media-visa-uk",

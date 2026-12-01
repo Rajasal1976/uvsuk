@@ -42,7 +42,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice/nigeria/entry-requirements",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/nigeria-visa/?visaType=Arrival%20card%20%28landing%20card%29",
   "country": "Nigeria",
   "sortKey": "1 nigeria 4 arrival card",
   "focusKeyword": "Nigeria arrival card",

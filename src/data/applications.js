@@ -312,14 +312,14 @@ const india = {
       id: 'trip',
       title: 'Your trip',
       fields: [
-        { name: 'visaType', label: 'Which eVisa do you need?', type: 'select', required: true, options: ['e-Tourist visa (30 days)', 'e-Tourist visa (1 year)', 'e-Tourist visa (5 years)', 'e-Business visa', 'e-Medical visa', 'e-Medical Attendant visa', 'e-Conference visa', 'e-Student visa', 'e-Student Dependent visa', 'e-Transit visa'] },
+        { name: 'visaType', label: 'Which eVisa do you need?', type: 'select', required: true, options: ['e-Tourist visa (30 days)', 'e-Tourist visa (1 year)', 'e-Tourist visa (5 years)', 'e-Business visa', 'e-Medical visa', 'e-Medical Attendant visa', 'e-Conference visa', 'e-Student visa', 'e-Student Dependent visa', 'e-Transit visa', 'e-Ayush visa', 'e-Film visa', 'e-Miscellaneous (e-Entry) visa', 'e-Production Investment visa'] },
         { name: 'arrivalDate', label: 'Date you’ll travel to India', type: 'date', required: true },
         { name: 'portArrival', label: 'Airport you’ll arrive at', type: 'select', required: true, options: indiaAirports, half: true },
         { name: 'portExit', label: 'Airport you’ll leave from', type: 'select', required: true, options: indiaAirports, half: true },
         { name: 'businessCompany', label: 'Name of the Indian company or organisation', type: 'text', required: true, showIf: { name: 'visaType', is: ['e-Business visa', 'e-Conference visa'] } },
         { name: 'businessAddress', label: 'Their address in India', type: 'textarea', required: true, showIf: { name: 'visaType', is: ['e-Business visa', 'e-Conference visa'] } },
         { name: 'businessPhone', label: 'Their phone number', type: 'tel', required: true, half: true, showIf: { name: 'visaType', is: ['e-Business visa', 'e-Conference visa'] } },
-        { name: 'hospital', label: 'Name and address of the hospital in India', type: 'textarea', required: true, showIf: { name: 'visaType', is: ['e-Medical visa', 'e-Medical Attendant visa'] } },
+        { name: 'hospital', label: 'Name and address of the hospital in India', type: 'textarea', required: true, showIf: { name: 'visaType', is: ['e-Medical visa', 'e-Medical Attendant visa', 'e-Ayush visa'] } },
         { name: 'patientName', label: 'Name of the patient you’re accompanying', type: 'text', required: true, showIf: { name: 'visaType', is: 'e-Medical Attendant visa' } },
         yesNo('visitedIndia', 'Have you been to India before?', { hint: 'If you have your last Indian visa, you can add it in the Documents step.' }),
         { name: 'prevIndiaCities', label: 'Cities you visited', type: 'text', required: true, showIf: { name: 'visitedIndia', is: 'Yes' } },
@@ -374,6 +374,10 @@ const india = {
     'e-Student visa': 'For a student eVisa you’ll need your admission letter from the Indian institution and proof you can pay your fees and living costs.',
     'e-Student Dependent visa': 'You’ll need a copy of the student’s e-Student visa and proof of your relationship to them.',
     'e-Transit visa': 'For a transit eVisa you’ll need your onward ticket, and a visa for your final destination if it needs one.',
+    'e-Ayush visa': 'For an e-Ayush visa you’ll need the treatment letter from the Ayush hospital or centre in India.',
+    'e-Film visa': 'For an e-Film visa you’ll need the clearance letter from India’s Ministry of Information and Broadcasting and a letter of intent about the shoot.',
+    'e-Miscellaneous (e-Entry) visa': 'For an e-Entry visa you’ll need proof of your Indian link and the birth or marriage certificate showing your relationship.',
+    'e-Production Investment visa': 'For an e-Production Investment visa you’ll need documents about your investment or production plans.',
   },
   uploads: [
     { name: 'photo', label: 'Passport-style photo', hint: 'Square colour photo, plain white background, face centred, no glasses.', required: true },
@@ -385,6 +389,10 @@ const india = {
       'e-Student visa': { label: 'Admission letter from the Indian institution', required: true },
       'e-Student Dependent visa': { label: 'Copy of the student’s e-Student visa', required: true },
       'e-Transit visa': { label: 'Onward flight ticket to your final destination', required: true },
+      'e-Ayush visa': { label: 'Treatment letter', hint: 'From the Ayush hospital or centre in India, on its letterhead, with the date or expected date of treatment.', required: true },
+      'e-Film visa': { label: 'Clearance letter', hint: 'From India’s Ministry of Information and Broadcasting.', required: true },
+      'e-Miscellaneous (e-Entry) visa': { label: 'Proof of Indian link', hint: 'Your Indian parent’s or spouse’s voter ID or Indian passport, their OCI card, or your cancelled Indian passport with surrender certificate.', required: true },
+      'e-Production Investment visa': { label: 'Investment documents', hint: 'Letters or documents about your investment or production plans.', required: true },
     }),
     ...byVisa('doc2', {
       'e-Business visa': { label: 'Invitation letter from the Indian company', hint: 'On their letterhead, with their address and contact details.', required: true },
@@ -393,8 +401,10 @@ const india = {
       'e-Student visa': { label: 'Proof of funds for your fees and living costs', hint: 'Bank statements or a sponsor letter.', required: true },
       'e-Student Dependent visa': { label: 'Proof of relationship, e.g. marriage or birth certificate', required: true },
       'e-Transit visa': { label: 'Visa for your final destination (if it needs one)' },
+      'e-Film visa': { label: 'Letter of intent', hint: 'About the shoot: production schedule, cast and crew coming to India, locations and any filming equipment.', required: true },
+      'e-Miscellaneous (e-Entry) visa': { label: 'Birth or marriage certificate', hint: 'Showing your relationship to the Indian citizen or OCI holder.', required: true },
     }),
-    { name: 'doc3', label: 'Your UK visa, BRP or eVisa share code page', hint: 'Because you’re not a British citizen.', example: 'ukStatus', showIf: { name: 'nationality', isNot: 'United Kingdom' } },
+    { name: 'doc3', label: 'Your UK visa, BRP or eVisa share code page', hint: 'Because you’re not a British citizen.', example: 'ukStatus', required: true, showIf: { name: 'nationality', isNot: 'United Kingdom' } },
     { name: 'doc6', label: 'Your last Indian visa (optional)', hint: 'A photo of the visa page or your old eVisa email.', showIf: { name: 'visitedIndia', is: 'Yes' } },
     { name: 'doc8', label: 'Any other supporting document (optional)' },
   ],
@@ -541,13 +551,17 @@ const schengen = {
 };
 
 // ---------- USA ----------
+// US visas that need a petition, school or sponsor document first (interview at the US Embassy)
+const US_ESTA = 'ESTA', US_B = 'Visitor visa (B1/B2)', US_C1D = 'C1/D crew visa', US_F = 'F-1 student visa', US_I = 'I media visa',
+  US_J = 'J-1 exchange visa', US_L = 'L-1 intracompany transfer', US_O = 'O-1 extraordinary ability', US_P = 'P athletes & entertainers', US_UNSURE = 'Not sure';
+const usType = (is) => ({ name: 'visaType', is });
 const usa = {
   slug: 'usa-visa',
   title: 'USA ESTA or visa application',
   country: 'USA',
   code: 'US',
   pageUrl: '/usa-visa-services/',
-  description: 'Apply for your US ESTA or visitor visa. Upload your passport, answer a few questions, and we’ll prepare your ESTA or DS-160 form.',
+  description: 'Apply for your US ESTA, visitor visa, student, exchange, crew, media, L-1, O-1 or P visa. Upload your passport and documents and we’ll prepare your ESTA or DS-160 form.',
   minutes: 8,
   steps: [
     passportStep([], passportScanFields),
@@ -555,8 +569,10 @@ const usa = {
       id: 'trip',
       title: 'Your trip',
       fields: [
-        { name: 'visaType', label: 'What do you need?', type: 'radio', required: true, options: ['ESTA', 'Visitor visa (B1/B2)', 'Not sure'], hint: 'Most British citizens use an ESTA. We’ll confirm the right one.' },
-        { name: 'purpose', label: 'Purpose of your trip', type: 'select', required: true, options: ['Tourism', 'Visiting family or friends', 'Business', 'Transit', 'Other'] },
+        { name: 'visaType', label: 'What do you need?', type: 'radio', required: true, options: [US_ESTA, US_B, US_C1D, US_F, US_I, US_J, US_L, US_O, US_P, US_UNSURE], hint: 'Most British citizens visiting for a holiday or meetings use an ESTA. We’ll confirm the right one.' },
+        { name: 'purpose', label: 'Purpose of your trip', type: 'select', required: true, options: ['Tourism', 'Visiting family or friends', 'Business', 'Transit', 'Other'], showIf: usType([US_ESTA, US_B, US_UNSURE]) },
+        { name: 'usOrganisation', label: 'Name of the US school, programme sponsor, company or event', type: 'text', required: true, showIf: usType([US_F, US_J, US_L, US_O, US_P, US_I]) },
+        { name: 'crewEmployer', label: 'Airline or shipping company you work for', type: 'text', required: true, showIf: usType(US_C1D) },
         ...stay([{ name: 'usAddress', label: 'Where you’ll stay in the USA', type: 'textarea', required: true }]),
         yesNo('restrictedTravel', 'Have you been to Iran, Iraq, Syria, Sudan, Libya, Somalia, Yemen, North Korea or Cuba since 2011?', { hint: 'This can affect whether you can use an ESTA.' }),
         details('restrictedTravelDetails', 'restrictedTravel', 'Which countries, when and why'),
@@ -570,17 +586,47 @@ const usa = {
     contactStep(),
   ],
   docsIntro: {
-    ESTA: 'For an ESTA you only need your passport. We’ll check your answers before submitting.',
-    'Visitor visa (B1/B2)': 'For a visitor visa you’ll need a photo and documents showing your ties to the UK. You’ll also attend an interview at the US Embassy.',
-    'Not sure': 'Add your passport and anything you think is relevant. We’ll tell you which you need.',
+    [US_ESTA]: 'For an ESTA you only need your passport. We’ll check your answers before submitting.',
+    [US_B]: 'For a visitor visa you’ll need a photo, a letter from your employer and bank statements. You’ll also attend an interview at the US Embassy.',
+    [US_C1D]: 'For a crew visa you’ll need a photo and a letter from your airline or shipping company. You’ll also attend an interview at the US Embassy.',
+    [US_F]: 'For a student visa you’ll need your Form I-20, your SEVIS fee receipt and proof of funds. You’ll also attend an interview at the US Embassy.',
+    [US_I]: 'For a media visa you’ll need a letter from your media organisation, and your press credentials if you have them. You’ll also attend an interview at the US Embassy.',
+    [US_J]: 'For an exchange visa you’ll need your Form DS-2019, your SEVIS fee receipt and your programme details. You’ll also attend an interview at the US Embassy.',
+    [US_L]: 'For an L-1 visa you’ll need the petition approval (or blanket L documents) and a letter from your employer. You’ll also attend an interview at the US Embassy.',
+    [US_O]: 'For an O-1 visa you’ll need the USCIS approval notice (Form I-797) and evidence of your achievements. You’ll also attend an interview at the US Embassy.',
+    [US_P]: 'For a P visa you’ll need the USCIS approval notice (Form I-797) and your tour or event schedule. You’ll also attend an interview at the US Embassy.',
+    [US_UNSURE]: 'Add your passport and anything you think is relevant. We’ll tell you which you need.',
   },
   uploads: [
-    { name: 'photo', label: 'Digital photo', hint: 'Square, white background, taken in the last 6 months, no glasses.', required: true, showIf: { name: 'visaType', is: ['Visitor visa (B1/B2)', 'Not sure'] } },
+    { name: 'photo', label: 'Photo', hint: 'Square, white background, taken in the last 6 months, no glasses.', required: true, showIf: { name: 'visaType', isNot: US_ESTA } },
     ukStatusDoc('doc1'),
-    { name: 'doc2', label: 'Letter from your employer or proof of your business', showIf: { name: 'visaType', is: ['Visitor visa (B1/B2)', 'Not sure'] } },
-    { ...bankDocs('doc3', false), showIf: { name: 'visaType', is: ['Visitor visa (B1/B2)', 'Not sure'] } },
+    ...byVisa('doc2', {
+      [US_B]: { label: 'Employer letter', hint: 'Confirming your job and approved leave.', required: true },
+      [US_UNSURE]: { label: 'Letter from your employer or proof of your business (optional)' },
+      [US_C1D]: { label: 'Employer letter', hint: 'From your airline or shipping company, confirming your role.', required: true },
+      [US_F]: { label: 'Form I-20', hint: 'Issued by your US school.', required: true },
+      [US_I]: { label: 'Employer letter', hint: 'From your media organisation, describing your role and assignment.', required: true },
+      [US_J]: { label: 'Form DS-2019', hint: 'Issued by your programme sponsor.', required: true },
+      [US_L]: { label: 'Petition approval', hint: 'USCIS approval notice or blanket L documents from your employer.', required: true },
+      [US_O]: { label: 'Petition approval', hint: 'USCIS approval notice (Form I-797).', required: true },
+      [US_P]: { label: 'Petition approval', hint: 'USCIS approval notice (Form I-797).', required: true },
+    }),
+    ...byVisa('doc3', {
+      [US_B]: { label: 'Bank statements', hint: 'Recent statements showing your name and address.', required: true },
+      [US_UNSURE]: { ...bankDocs('doc3', false), label: 'Bank statements for the last 3 months (optional)' },
+      [US_F]: { label: 'SEVIS fee receipt', hint: 'Proof you have paid the SEVIS fee.', required: true },
+      [US_J]: { label: 'SEVIS fee receipt', hint: 'Proof you have paid the SEVIS fee.', required: true },
+      [US_I]: { label: 'Press credentials', hint: 'Press card or credentials, if you have them.' },
+      [US_L]: { label: 'Employer letter', hint: 'Describing your role in the UK and in the USA.', required: true },
+      [US_O]: { label: 'Evidence of achievements', hint: 'Awards, press, contracts or expert letters.', required: true },
+      [US_P]: { label: 'Itinerary', hint: 'Tour or event schedule.', required: true },
+    }),
+    ...byVisa('doc6', {
+      [US_F]: { label: 'Proof of funds', hint: 'Bank statements or sponsor letters covering your costs.', required: true },
+      [US_J]: { label: 'Programme details', hint: 'Your placement offer or programme letter.', required: true },
+    }),
     { name: 'doc4', label: 'Previous US visas (optional)' },
-    { name: 'doc5', label: 'Court or police documents', hint: 'Only if you answered Yes about arrests or convictions.', showIf: { name: 'arrests', is: 'Yes' } },
+    { name: 'doc5', label: 'Court or police documents', hint: 'Only if you answered Yes about arrests or convictions.', required: true, showIf: { name: 'arrests', is: 'Yes' } },
     other,
   ],
 };
@@ -1049,26 +1095,32 @@ const japan = {
   ],
 };
 
-// ---------- Nigeria regular visa (tourist and business) ----------
+// ---------- Nigeria regular visa, work visas and arrival card ----------
+const NG_TOURIST = 'Tourist', NG_BUSINESS = 'Business', NG_STR = 'STR work visa', NG_TWP = 'Temporary Work Permit (TWP)', NG_CARD = 'Arrival card (landing card)';
+const ngType = (is) => ({ name: 'visaType', is });
 const nigeria = {
   slug: 'nigeria-visa',
-  title: 'Nigeria visa application (regular visa)',
+  title: 'Nigeria visa application',
   country: 'Nigeria',
   code: 'NG',
   pageUrl: '/nigeria-visa-uk/',
-  description: 'Apply for a regular Nigeria tourist or business visa, for longer stays or repeat trips. Upload your passport and documents and we’ll prepare your application and appointment.',
+  description: 'Apply for a regular Nigeria tourist or business visa, an STR work visa, a Temporary Work Permit or your Nigeria arrival card. Upload your passport and documents and we’ll prepare your application.',
   minutes: 8,
-  notice: 'For a single short trip, the quicker Nigeria eVisa may suit you better. Use this form for the regular visa, for longer stays or repeat trips.',
+  notice: 'For a single short tourist or business trip, the quicker Nigeria eVisa may suit you better.',
   steps: [
     passportStep([], passportScanFields),
     {
       id: 'trip',
       title: 'Your trip',
       fields: [
-        { name: 'visaType', label: 'Type of visa', type: 'radio', required: true, options: ['Tourist', 'Business'] },
-        { name: 'entries', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry', 'Multiple entries'] },
-        ...stay([{ name: 'nigeriaAddress', label: 'Address in Nigeria (hotel, host or company)', type: 'textarea', required: true }]),
-        { name: 'company', label: 'Name of the Nigerian company you’re visiting', type: 'text', required: true, showIf: { name: 'visaType', is: 'Business' } },
+        { name: 'visaType', label: 'What do you need?', type: 'radio', required: true, options: [NG_TOURIST, NG_BUSINESS, NG_STR, NG_TWP, NG_CARD] },
+        { name: 'entries', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry', 'Multiple entries'], showIf: ngType([NG_TOURIST, NG_BUSINESS]) },
+        { name: 'arrivalDate', label: 'Date you plan to arrive', type: 'date', required: true, half: true },
+        { name: 'departureDate', label: 'Date you plan to leave', type: 'date', required: true, half: true, showIf: ngType([NG_TOURIST, NG_BUSINESS, NG_TWP]) },
+        { name: 'flightNumber', label: 'Flight number', type: 'text', required: true, showIf: ngType(NG_CARD), hint: 'For example BA75.' },
+        { name: 'nigeriaAddress', label: 'Address in Nigeria (hotel, host or company)', type: 'textarea', required: true },
+        { name: 'company', label: 'Name of the Nigerian company you’re visiting or will work for', type: 'text', required: true, showIf: ngType([NG_BUSINESS, NG_STR, NG_TWP]) },
+        { name: 'nigeriaVisaRef', label: 'Your Nigeria visa or eVisa number', type: 'text', required: true, showIf: ngType(NG_CARD) },
         yesNo('visitedNigeria', 'Have you been to Nigeria before?'),
       ],
     },
@@ -1076,20 +1128,83 @@ const nigeria = {
     contactStep(),
   ],
   docsIntro: {
-    Tourist: 'For a tourist visa you’ll need your flights, hotel booking or an invitation from your host, bank statements and your yellow fever certificate.',
-    Business: 'For a business visa you’ll need an invitation letter from the Nigerian company accepting immigration responsibility for you, a letter from your employer, and your yellow fever certificate.',
+    [NG_TOURIST]: 'For a tourist visa you’ll need your flights, hotel booking or an invitation from your host, bank statements and your yellow fever certificate.',
+    [NG_BUSINESS]: 'For a business visa you’ll need an invitation letter from the Nigerian company accepting immigration responsibility for you, a letter from your employer, and your yellow fever certificate.',
+    [NG_STR]: 'For an STR work visa you’ll need the STR approval letter your employer gets from the Nigeria Immigration Service, your contract, your CV and degree certificates, and your yellow fever certificate.',
+    [NG_TWP]: 'For a Temporary Work Permit you’ll need the TWP approval arranged by the Nigerian company, a letter from your UK employer, your flights and your yellow fever certificate.',
+    [NG_CARD]: 'For the arrival card you’ll need your Nigeria visa or eVisa and your flight details.',
   },
   uploads: [
-    { name: 'photo', label: 'Passport-style photo', required: true },
+    { name: 'photo', label: 'Photo', hint: 'Recent passport-style photo.', required: true, showIf: { name: 'visaType', isNot: NG_CARD } },
     ukStatusDoc('doc1'),
-    { name: 'doc2', label: 'Return flight booking', required: true },
+    { name: 'doc2', label: 'Flight booking', hint: 'Return or onward flights.', required: true, showIf: ngType([NG_TOURIST, NG_BUSINESS, NG_TWP, NG_CARD]) },
     ...byVisa('doc3', {
-      Tourist: { label: 'Hotel booking, or invitation letter and a copy of your host’s ID', required: true },
-      Business: { label: 'Invitation letter from the Nigerian company', hint: 'On company letterhead, accepting immigration responsibility for you.', required: true },
+      [NG_TOURIST]: { label: 'Hotel booking, or invitation letter and a copy of your host’s ID', required: true },
+      [NG_BUSINESS]: { label: 'Invitation letter from the Nigerian company', hint: 'On company letterhead, accepting immigration responsibility for you.', required: true },
+      [NG_STR]: { label: 'Employer letter', hint: 'STR approval letter from the Nigeria Immigration Service, obtained by your employer.', required: true },
+      [NG_TWP]: { label: 'Approval letter', hint: 'Temporary Work Permit approval, arranged by the Nigerian company.', required: true },
+      [NG_CARD]: { label: 'Visa or eVisa', hint: 'Your Nigeria visa page or eVisa approval.', required: true },
     }),
-    ...byVisa('doc4', { Business: { label: 'Letter from your UK employer', required: true } }),
-    { name: 'doc5', label: 'Yellow fever vaccination certificate', required: true },
-    bankDocs('doc6'),
+    ...byVisa('doc4', {
+      [NG_BUSINESS]: { label: 'Letter from your UK employer', required: true },
+      [NG_STR]: { label: 'Employment contract', hint: 'Letter of employment or contract.', required: true },
+      [NG_TWP]: { label: 'Employer letter', hint: 'Letter from your UK employer explaining the assignment.', required: true },
+    }),
+    { name: 'doc5', label: 'Yellow fever certificate', hint: 'Yellow fever vaccination certificate.', required: true, showIf: { name: 'visaType', isNot: NG_CARD } },
+    { ...bankDocs('doc6'), showIf: ngType([NG_TOURIST, NG_BUSINESS]) },
+    ...byVisa('doc7', { [NG_STR]: { label: 'Qualifications', hint: 'Your CV and degree certificates.', required: true } }),
+    other,
+  ],
+};
+
+// ---------- Iran (tourist and business) ----------
+// Two stages: the authorisation code is issued in Iran first (by a travel agency or the company
+// being visited), then the visa is stamped. All documents on the Iran pages' lists are required.
+const IR_TOURIST = 'Tourist visa', IR_BUSINESS = 'Business visa';
+const irType = (is) => ({ name: 'visaType', is });
+const iran = {
+  slug: 'iran-visa',
+  title: 'Iran visa application',
+  country: 'Iran',
+  code: 'IR',
+  pageUrl: '/iran-visa-uk/',
+  description: 'Apply for your Iran tourist or business visa. Upload your passport, your authorisation code and your documents, and we’ll prepare and submit your application.',
+  minutes: 8,
+  notice: 'You need your Iran visa authorisation code before we can apply. It’s requested in Iran by your travel agency (tourist visa) or the company you’re visiting (business visa).',
+  steps: [
+    passportStep([], passportScanFields),
+    {
+      id: 'trip',
+      title: 'Your trip',
+      fields: [
+        { name: 'visaType', label: 'Which Iran visa do you need?', type: 'radio', required: true, options: [IR_TOURIST, IR_BUSINESS] },
+        { name: 'authCode', label: 'Your authorisation code (reference number)', type: 'text', required: true, hint: 'From your travel agency or the company in Iran.' },
+        ...stay([{ name: 'iranAddress', label: 'Hotel or address where you’ll stay in Iran', type: 'textarea', required: true }]),
+        { name: 'cities', label: 'Cities you plan to visit', type: 'text', required: true, showIf: irType(IR_TOURIST) },
+        { name: 'iranCompany', label: 'Name and address of the company you’re visiting in Iran', type: 'textarea', required: true, showIf: irType(IR_BUSINESS) },
+        { name: 'businessPurpose', label: 'What will you do on this trip?', type: 'textarea', required: true, showIf: irType(IR_BUSINESS) },
+        yesNo('visitedIran', 'Have you been to Iran before?'),
+        yesNo('refusedIran', 'Have you ever been refused an Iran visa?'),
+        details('refusedIranDetails', 'refusedIran'),
+      ],
+    },
+    work,
+    contactStep(),
+  ],
+  docsIntro: {
+    [IR_TOURIST]: 'For a tourist visa you’ll need your authorisation code, a photo (women wearing a headscarf), return flight and hotel bookings or your tour itinerary, and travel insurance valid in Iran. Every document below must be uploaded.',
+    [IR_BUSINESS]: 'For a business visa you’ll need your authorisation code, a photo (women wearing a headscarf), an invitation letter from the Iranian company, a letter from your UK employer and travel insurance valid in Iran. Every document below must be uploaded.',
+  },
+  uploads: [
+    { name: 'photo', label: 'Photo', hint: 'Recent passport-style colour photo (women wearing a headscarf).', required: true },
+    ukStatusDoc('doc1'),
+    { name: 'doc2', label: 'Authorisation code', hint: 'The visa authorisation reference issued in Iran (email or letter).', required: true },
+    ...byVisa('doc3', {
+      [IR_TOURIST]: { label: 'Flight and hotel bookings', hint: 'Return flight and hotel bookings, or your tour itinerary.', required: true },
+      [IR_BUSINESS]: { label: 'Invitation letter', hint: 'From the company you’re visiting in Iran.', required: true },
+    }),
+    ...byVisa('doc4', { [IR_BUSINESS]: { label: 'Employer letter', hint: 'From your UK employer, confirming your role and the trip.', required: true } }),
+    { name: 'doc5', label: 'Travel insurance', hint: 'Travel insurance valid in Iran.', required: true },
     other,
   ],
 };
@@ -1102,6 +1217,7 @@ const TH_BUSINESS = 'Business visa (Non-Immigrant B)';
 const TH_DTV = 'Destination Thailand Visa (DTV)';
 const TH_FAMILY = 'Family visa (Non-Immigrant O)';
 const TH_RETIRE = 'Retirement visa (O-A / O-X)';
+const TH_TDAC = 'Digital Arrival Card (visa-free entry)';
 const thType = (is) => ({ name: 'visaType', is });
 const thailand = {
   slug: 'thailand-visa',
@@ -1109,7 +1225,7 @@ const thailand = {
   country: 'Thailand',
   code: 'TH',
   pageUrl: '/thailand-visa-uk/',
-  description: 'Apply for your Thailand Tourist e-Visa, Business (Non-B), DTV, Family (Non-O) or Retirement visa. Upload your passport and documents and we’ll complete and check your application.',
+  description: 'Apply for your Thailand Tourist e-Visa, Business (Non-B), DTV, Family (Non-O) or Retirement visa, or get help with your Digital Arrival Card. Upload your passport and documents and we’ll complete and check your application.',
   minutes: 10,
   notice: 'British passport holders can visit Thailand visa-free for up to 30 days for tourism only. Business trips, longer stays, family and retirement need a visa.',
   steps: [
@@ -1118,7 +1234,8 @@ const thailand = {
       id: 'trip',
       title: 'Your visa and trip',
       fields: [
-        { name: 'visaType', label: 'Which Thailand visa do you need?', type: 'radio', required: true, options: [TH_TOURIST, TH_BUSINESS, TH_DTV, TH_FAMILY, TH_RETIRE] },
+        { name: 'visaType', label: 'Which Thailand visa do you need?', type: 'radio', required: true, options: [TH_TOURIST, TH_BUSINESS, TH_DTV, TH_FAMILY, TH_RETIRE, TH_TDAC] },
+        { name: 'flightNumber', label: 'Flight number into Thailand', type: 'text', required: true, showIf: thType(TH_TDAC), hint: 'For example TG917. The arrival card is filled in within 72 hours before you arrive.' },
         { name: 'entries', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry (valid 3 months)', 'Multiple entry (valid 6 months)'], showIf: thType(TH_TOURIST) },
         { name: 'entriesBusiness', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry (valid 3 months)', 'Multiple entry (valid 1 year)'], showIf: thType(TH_BUSINESS) },
         { name: 'entriesFamily', label: 'Number of entries', type: 'radio', required: true, options: ['Single entry', 'Multiple entry'], showIf: thType(TH_FAMILY) },
@@ -1127,7 +1244,7 @@ const thailand = {
         { name: 'dtvRoute', label: 'What is your DTV for?', type: 'radio', required: true, options: ['Remote work for a company or clients outside Thailand', 'Freelance / digital nomad', 'Thai activity (Muay Thai, cooking, wellness or other course)', 'Medical treatment'], showIf: thType(TH_DTV) },
         { name: 'dtvProvider', label: 'Name of the course, camp, school or hospital in Thailand', type: 'text', required: true, showIf: { name: 'dtvRoute', is: ['Thai activity (Muay Thai, cooking, wellness or other course)', 'Medical treatment'] } },
         { name: 'arrivalDate', label: 'Date you plan to arrive in Thailand', type: 'date', required: true, half: true },
-        { name: 'departureDate', label: 'Date you plan to leave', type: 'date', required: true, half: true, showIf: thType([TH_TOURIST, TH_BUSINESS]) },
+        { name: 'departureDate', label: 'Date you plan to leave', type: 'date', required: true, half: true, showIf: thType([TH_TOURIST, TH_BUSINESS, TH_TDAC]) },
         { name: 'portOfEntry', label: 'Airport or border where you’ll arrive', type: 'text', required: true, hint: 'For example Bangkok Suvarnabhumi or Phuket.' },
         { name: 'thailandAddress', label: 'Address where you’ll stay in Thailand', type: 'textarea', required: true, hint: 'Hotel, rented home or your family’s address.' },
         // Business
@@ -1149,14 +1266,17 @@ const thailand = {
     [TH_BUSINESS]: 'For the business visa you need an invitation letter from the Thai company with its registration documents, a letter from your UK employer, bank statements and your flights. Every document below must be uploaded.',
     [TH_DTV]: 'For the DTV you need proof of funds at the required level and evidence of your remote work or your Thai activity booking. Every document below must be uploaded.',
     [TH_FAMILY]: 'For the family visa you need your marriage or birth certificate, your Thai family member’s ID card or passport and bank statements. Every document below must be uploaded.',
+    [TH_TDAC]: 'British passport holders can stay up to 30 days for tourism without a visa. We fill in your free Digital Arrival Card; you need your return or onward ticket and your accommodation details. Every document below must be uploaded.',
     [TH_RETIRE]: 'For a retirement visa you need proof of income or savings, health insurance that meets the Thai rules, a police certificate and a medical certificate. Every document below must be uploaded.',
   },
   uploads: [
-    { name: 'photo', label: 'Photo', hint: 'Recent colour passport photo, plain light background.', required: true },
+    { name: 'photo', label: 'Photo', hint: 'Recent colour passport photo, plain light background.', required: true, showIf: { name: 'visaType', isNot: TH_TDAC } },
     ukStatusDoc('doc1'),
     { name: 'doc2', label: 'Flight booking', hint: 'Return or onward flights.', required: true, showIf: thType([TH_TOURIST, TH_BUSINESS]) },
+    { name: 'doc2', label: 'Return or onward ticket', hint: 'Proof you will leave Thailand.', required: true, showIf: thType(TH_TDAC) },
     ...byVisa('doc3', {
       [TH_TOURIST]: { label: 'Accommodation', hint: 'Hotel bookings for your stay, or an invitation from your host.', required: true },
+      [TH_TDAC]: { label: 'Accommodation details', hint: 'Hotel booking or address.', required: true },
       [TH_BUSINESS]: { label: 'Invitation letter', hint: 'From the Thai company, on its letterhead.', required: true },
       [TH_DTV]: { label: 'Remote work or activity evidence', hint: 'Employment contract, company documents, or a booking with a course or camp.', required: true },
       [TH_FAMILY]: { label: 'Marriage or birth certificate', hint: 'Showing your relationship to your Thai family member.', required: true },
@@ -1182,7 +1302,7 @@ const thailand = {
   ],
 };
 
-export const applications = [china, india, indiaTransfer, sriLanka, thailand, japan, nigeria, schengen, usa, saudi, ghana, russia, indiaRegular, evisa, legalisation, indianPassport, secondPassport];
+export const applications = [china, india, indiaTransfer, sriLanka, thailand, iran, japan, nigeria, schengen, usa, saudi, ghana, russia, indiaRegular, evisa, legalisation, indianPassport, secondPassport];
 export const applicationBySlug = Object.fromEntries(applications.map((a) => [a.slug, a]));
 export const declaration = declarationNote;
 // Upload fields registered with Netlify. status2 is the second proof-of-UK-status page (e.g. a travel

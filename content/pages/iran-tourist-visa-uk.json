@@ -42,7 +42,7 @@
     }
   ],
   "govuk": "https://www.gov.uk/foreign-travel-advice/iran",
-  "applyButton": "/contact-us/",
+  "applyButton": "/apply/iran-visa/?visaType=Tourist%20visa",
   "country": "Iran",
   "sortKey": "1 iran 2 iran tourist",
   "focusKeyword": "Iran tourist visa",

@@ -129,7 +129,7 @@ export function mountOffice(root, cfg) {
       h('tbody', {}, list.map((a) => h('tr', { class: 'click', tabindex: '0', onclick: () => go(`app/${a.ref}`), onkeydown: (e) => { if (e.key === 'Enter') go(`app/${a.ref}`); } },
         h('td', {}, fmtDate(a.received), h('div', { class: 'small muted' }, a.ref)),
         h('td', {}, titleCase(a.name) || '–', a.companyName ? h('div', { class: 'small muted' }, a.companyName) : null, a.people > 1 ? h('div', { class: 'small muted' }, `${a.people} people`) : null),
-        h('td', {}, a.formTitle || '', a.service ? h('div', { class: 'small muted' }, a.service) : null),
+        h('td', {}, a.country ? h('strong', {}, `${a.country.toUpperCase()} · `) : null, a.formTitle || '', a.service ? h('div', { class: 'small muted' }, a.service) : null),
         h('td', {}, statusTag(a.status)),
         h('td', {}, invoiceTag(a)),
         h('td', {}, quickBtns(a)))))));
@@ -155,7 +155,7 @@ export function mountOffice(root, cfg) {
         todayBox(),
         messagesBox(),
         draftsBox(),
-        box('New applications', fresh.length, mini(fresh, (a) => `${a.formTitle || ''} · ${fmtDate(a.received)}`)),
+        box('New applications', fresh.length, mini(fresh, (a) => `${a.country ? a.country.toUpperCase() + ' · ' : ''}${a.formTitle || ''} · ${fmtDate(a.received)}`)),
         box(`Visas expiring in the next ${days} days`, expiring.length, mini(expiring, (a) => `${a.service || a.formTitle || ''} · expires ${fmtDate(a.visaExpiry)}${a.expiryReminded ? ' · reminder sent' : ''}`)),
         box('Draft invoices', drafts.length, mini(drafts, (a) => `${money((a.invoices || []).filter((i) => i.status === 'draft').reduce((s, i) => s + i.total, 0))} in drafts`))));
   }
@@ -167,7 +167,7 @@ export function mountOffice(root, cfg) {
     const out = h('div');
     const draw = () => {
       const t = q.value.trim().toLowerCase();
-      const list = apps.filter((a) => (!st.value || a.status === st.value) && (!t || [a.name, a.email, a.companyName, a.ref, a.phone, a.formTitle, a.service].some((v) => String(v || '').toLowerCase().includes(t))));
+      const list = apps.filter((a) => (!st.value || a.status === st.value) && (!t || [a.name, a.email, a.companyName, a.ref, a.phone, a.formTitle, a.service, a.country].some((v) => String(v || '').toLowerCase().includes(t))));
       put(out, appTable(list, 'No records match.'));
     };
     q.addEventListener('input', draw); st.addEventListener('change', draw);
@@ -283,7 +283,7 @@ export function mountOffice(root, cfg) {
       put(root.querySelector('.of-main'), 
         ...(me.preview ? [h('p', { class: 'of-banner' }, h('strong', {}, 'Test copy. '), 'Records here are test records. Invoices still go to your real FreeAgent and Wave.')] : []),
         h('p', {}, h('a', { href: '#apps' }, '← Applications'), a.email || a.name ? [' · ', h('a', { href: `#client/${encodeURIComponent(clientKey(a))}` }, 'Client page')] : null),
-        h('div', { class: 'head' }, h('div', {}, h('h1', {}, `${a.formTitle || 'Client record'}${a.service ? `: ${a.service}` : ''}`), h('p', { class: 'muted' }, `${titleCase(a.name)} · Received ${fmtDateTime(a.received)} · Ref ${a.ref}`)), h('div', { class: 'row' }, quickBtns(a), statusTag(a.status))),
+        h('div', { class: 'head' }, h('div', {}, a.country ? h('p', { style: 'margin:0 0 4px;font-size:1.5rem;font-weight:800;color:#14532D;letter-spacing:.02em' }, a.country.toUpperCase()) : null, h('h1', {}, `${a.formTitle || 'Client record'}${a.service ? `: ${a.service}` : ''}`), h('p', { class: 'muted' }, `${titleCase(a.name)} · Received ${fmtDateTime(a.received)} · Ref ${a.ref}`)), h('div', { class: 'row' }, quickBtns(a), statusTag(a.status))),
         msg,
         h('div', { class: 'cols' }, h('div', { class: 'left' }, details, tracking, reminders, notes), h('div', { class: 'right' }, panel)));
     };
