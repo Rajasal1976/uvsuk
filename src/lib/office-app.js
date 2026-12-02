@@ -110,6 +110,17 @@ export function mountOffice(root, cfg) {
   const go = (hash) => { if (location.hash === `#${hash}`) route(); else location.hash = hash; };
 
   const statusTag = (s) => h('span', { class: `tag${s === 'New' ? ' new' : ''}` }, s);
+  // Finished cases are the ones to ask for a Google review
+  const FINISHED = ['Visa issued', 'Collected or posted', 'Closed'];
+  const reviewDue = (a) => FINISHED.includes(a.status) && !a.reviewRequested && !!a.email;
+  // Website applications still waiting for a first reply, and for how long
+  const awaitingReply = (a) => a.source === 'website' && a.status === 'New' && !a.firstReply;
+  const waitedFor = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${Math.floor(m / 1440)} days`; };
+  async function sendReview(a, done, fail) {
+    if (!me.settings?.reviewLink) { fail('Add your Google review link first: Settings › Google reviews.'); return; }
+    if (!confirm(`Email ${a.email} asking for a Google review?`)) return;
+    try { const r = (await api('review-email', { ref: a.ref })).app; syncIndex(r); done(r); } catch (e) { fail(e.message); }
+  }
   const invoiceTag = (a) => {
     const inv = a.invoices || [];
     if (!inv.length) return h('span', { class: 'muted small' }, 'Not invoiced');
@@ -155,7 +166,9 @@ export function mountOffice(root, cfg) {
         todayBox(),
         messagesBox(),
         draftsBox(),
-        box('New applications', fresh.length, mini(fresh, (a) => `${a.country ? a.country.toUpperCase() + ' · ' : ''}${a.formTitle || ''} · ${fmtDate(a.received)}`)),
+        box('New applications', fresh.length, mini(fresh, (a) => [`${a.country ? a.country.toUpperCase() + ' · ' : ''}${a.formTitle || ''} · ${fmtDate(a.received)}`,
+          awaitingReply(a) ? h('span', { class: `tag${Date.now() - new Date(a.received).getTime() > 36e5 ? ' due' : ' new'}`, style: 'margin-left:6px' }, `No reply yet · ${waitedFor(a.received)}`) : null])),
+        reviewBox(),
         box(`Visas expiring in the next ${days} days`, expiring.length, mini(expiring, (a) => `${a.service || a.formTitle || ''} · expires ${fmtDate(a.visaExpiry)}${a.expiryReminded ? ' · reminder sent' : ''}`)),
         box('Draft invoices', drafts.length, mini(drafts, (a) => `${money((a.invoices || []).filter((i) => i.status === 'draft').reduce((s, i) => s + i.total, 0))} in drafts`))));
   }
@@ -237,7 +250,7 @@ export function mountOffice(root, cfg) {
     const newPanel = () => { panel = invoicePanel(a, (next) => { a = next; syncIndex(a); newPanel(); draw(); }, flash); };
     newPanel();
     const draw = () => {
-      const status = h('select', { 'aria-label': 'Status', onchange: (e) => save({ status: e.target.value }, 'Status saved') }, me.statuses.map((s) => h('option', { value: s, selected: s === a.status }, s)));
+      const status = h('select', { 'aria-label': 'Status', onchange: (e) => save({ status: e.target.value }, FINISHED.includes(e.target.value) && !a.reviewRequested && a.email ? 'Status saved. Now a good time to ask for a Google review (button below).' : 'Status saved').then(draw) }, me.statuses.map((s) => h('option', { value: s, selected: s === a.status }, s)));
       const expiry = h('input', { type: 'date', value: a.visaExpiry || '', 'aria-label': 'Visa expiry date', onchange: (e) => save({ visaExpiry: e.target.value }, 'Visa expiry saved').then(draw) });
 
       // Details (editable)
@@ -259,6 +272,9 @@ export function mountOffice(root, cfg) {
 
       // Status, expiry and reminder email
       const tracking = h('section', { class: 'card stack' }, h('h2', {}, 'Progress'),
+        awaitingReply(a) ? h('div', { class: 'row', style: 'background:#FFF8E8;border-left:4px solid var(--gold);padding:10px 12px;border-radius:6px' },
+          h('span', {}, h('strong', {}, 'No reply yet. '), `Waiting ${waitedFor(a.received)}.`, a.phone ? [' Call ', h('a', { href: `tel:${a.phone.replace(/[^\d+]/g, '')}` }, a.phone)] : null),
+          h('button', { class: 'btn small primary', onclick: async () => { if (await save({ replied: true }, 'Marked as replied')) draw(); } }, 'Mark as replied')) : null,
         h('label', { class: 'f' }, 'Status', status),
         h('label', { class: 'f' }, 'Visa expiry date (once granted)', expiry),
         a.visaExpiry ? h('div', { class: 'row' },
@@ -268,6 +284,10 @@ export function mountOffice(root, cfg) {
             try { a = (await api('remind-email', { ref: a.ref })).app; syncIndex(a); flash('Reminder email sent'); draw(); } catch (ex) { flash(ex.message, true); e.target.disabled = false; }
           } }, 'Email expiry reminder to client'),
           a.expiryReminded ? h('span', { class: 'small muted' }, `Last sent ${fmtDate(a.expiryReminded)}`) : null) : null,
+        a.email ? h('div', { class: 'row', style: reviewDue(a) ? 'background:#E8F2EC;padding:10px 12px;border-radius:6px' : '' },
+          h('button', { class: `btn small${reviewDue(a) ? ' primary' : ''}`, onclick: (e) => { e.target.disabled = true; sendReview(a, (r) => { a = r; flash('Review request sent'); draw(); }, (t) => { flash(t, true); e.target.disabled = false; }); } },
+            a.reviewRequested && a.reviewRequested !== 'skipped' ? 'Ask for a Google review again' : 'Ask for a Google review ⭐'),
+          a.reviewRequested && a.reviewRequested !== 'skipped' ? h('span', { class: 'small muted' }, `Asked ${fmtDate(a.reviewRequested)}`) : reviewDue(a) ? h('span', { class: 'small' }, 'Case finished: a good time to ask.') : null) : null,
         a.email ? newsletterToggle(a) : null,
         clientAppointments(a));
 
@@ -593,13 +613,34 @@ export function mountOffice(root, cfg) {
   }
 
   // ---------- saved forms (clients who pressed "Save and finish later") ----------
+  // Finished clients not yet asked for a Google review: one click each
+  function reviewBox() {
+    const sec = h('section', { class: 'card' });
+    const msg = h('div', { role: 'status', 'aria-live': 'polite' });
+    const draw = () => {
+      const due = apps.filter(reviewDue).sort((x, y) => String(y.updated || '').localeCompare(String(x.updated || '')));
+      const asked = apps.filter((a) => a.reviewRequested && a.reviewRequested !== 'skipped' && a.reviewRequested >= addDays(-30)).length;
+      put(sec, h('h2', {}, 'Ask for a Google review ', h('span', { class: 'muted' }, `(${due.length})`)),
+        h('p', { class: 'muted small', style: 'margin-top:0' }, `Finished clients (${FINISHED.join(', ').toLowerCase()}) who haven’t been asked yet.${asked ? ` ${asked} asked in the last 30 days.` : ''}`),
+        !me.settings?.reviewLink ? h('p', { class: 'msg err small' }, 'Add your Google review link in ', h('a', { href: '#settings' }, 'Settings › Google reviews'), ' to start sending.') : null,
+        msg,
+        due.length ? h('ul', { class: 'td-list' }, due.slice(0, 15).map((a) => h('li', { class: 'td-item' },
+          h('div', { class: 'td-text', style: 'cursor:default' }, h('div', {}, h('a', { href: `#app/${a.ref}` }, h('strong', {}, titleCase(a.name) || a.email)), ' · ', a.service || a.formTitle || ''), h('div', { class: 'small muted' }, `${a.email} · ${a.status}`)),
+          h('span', { class: 'quick' },
+            h('button', { class: 'btn primary small', disabled: !me.settings?.reviewLink, onclick: (e) => { e.target.disabled = true; sendReview(a, () => { draw(); put(msg, h('p', { class: 'msg ok small' }, `Review request sent to ${a.email}`)); }, (t) => { e.target.disabled = false; put(msg, h('p', { class: 'msg err small' }, t)); }); } }, 'Send'),
+            h('button', { class: 'btn small', title: 'Don’t ask this client', onclick: async () => { try { syncIndex((await api('review-skip', { ref: a.ref })).app); draw(); } catch (ex) { put(msg, h('p', { class: 'msg err small' }, ex.message)); } } }, 'Skip'))))) : h('p', { class: 'muted small' }, 'Nobody waiting. When you mark a case as Visa issued, Collected or posted, or Closed, it appears here.'));
+    };
+    draw();
+    return sec;
+  }
+
   function draftsBox() {
     const sec = h('section', { class: 'card', hidden: true });
     get('drafts').then(({ drafts }) => {
       if (!drafts.length) return;
       sec.hidden = false;
       put(sec, h('h2', {}, 'Saved forms, not sent yet ', h('span', { class: 'muted' }, `(${drafts.length})`)),
-        h('p', { class: 'muted small' }, 'Clients who pressed “Save and finish later” on a website form. Worth a call. They’re kept for 30 days.'),
+        h('p', { class: 'muted small' }, 'Clients who pressed “Save and finish later” on a website form. Each gets one reminder email automatically after 24 hours; a call works even better. They’re kept for 30 days.'),
         h('ul', { class: 'td-list' }, drafts.map((d) => h('li', { class: 'td-item' },
           h('div', { class: 'td-text', style: 'cursor:default' },
             h('div', {}, h('strong', {}, d.name || d.email), ' · ', d.formTitle),
@@ -609,7 +650,14 @@ export function mountOffice(root, cfg) {
               `saved ${fmtDateTime(d.saved)}`,
               d.documents ? `${d.documents} document${d.documents > 1 ? 's' : ''}` : 'no documents yet',
               d.people > 1 ? `${d.people} people` : null,
+              d.reminded ? `reminder emailed ${fmtDateTime(d.reminded)}` : 'reminder goes automatically 24 h after saving',
             ].filter(Boolean).flatMap((x, i) => (i ? [' · ', x] : [x])))),
+          h('button', { class: 'btn small', onclick: async (e) => {
+            if (!confirm(`Email ${d.email} a reminder to finish their ${d.formTitle}?`)) return;
+            e.target.disabled = true;
+            try { d.reminded = (await api('draft-remind', { id: d.id })).reminded; e.target.textContent = 'Reminder sent ✓'; }
+            catch (ex) { alert(ex.message); e.target.disabled = false; }
+          } }, d.reminded ? 'Remind again' : 'Send reminder'),
           h('a', { class: 'btn small', href: `#todo`, onclick: () => { todoView.prefill = { title: `Call ${d.name || d.email} about their saved ${d.formTitle}`, clientName: d.name, clientPhone: d.phone, clientEmail: d.email }; } }, 'To do')))));
     }).catch(() => {});
     return sec;
@@ -1532,6 +1580,16 @@ export function mountOffice(root, cfg) {
     return sec;
   }
 
+  function reviewLinkCard(ok, bad) {
+    const input = h('input', { type: 'url', placeholder: 'https://g.page/r/…/review', value: me.settings?.reviewLink || '' });
+    return h('section', { class: 'card stack', style: 'margin-top:16px' }, h('h2', {}, 'Google reviews'),
+      h('p', { class: 'small', style: 'margin:0' }, 'The link clients press to leave a review. To get it: open your Google Business Profile (search “Unique Visa Services” on Google while signed in), press ', h('strong', {}, 'Ask for reviews'), ' (or Read reviews › Get more reviews), and copy the link.'),
+      h('label', { class: 'f' }, 'Your Google review link', input),
+      h('div', { class: 'row' },
+        h('button', { class: 'btn primary small', onclick: async () => { try { me.settings = (await api('settings', { reviewLink: input.value })).settings; ok('Review link saved'); } catch (e) { bad(e.message); } } }, 'Save'),
+        input.value ? h('a', { class: 'btn small', href: input.value, target: '_blank', rel: 'noopener' }, 'Test the link ↗') : null));
+  }
+
   function settings() {
     const s = me.settings;
     const msg = h('div', { role: 'status', 'aria-live': 'polite' });
@@ -1582,6 +1640,7 @@ export function mountOffice(root, cfg) {
         h('button', { class: 'btn primary small', style: 'align-self:flex-start', onclick: async () => {
           try { me.settings = (await api('settings', { paymentTermsDays: terms.value, reminderDays: days.value, newsletterDailyLimit: nlLimit.value, tvhFeeVat: tvhVat.value, uvsFeeVat: uvsVat.value })).settings; ok('Settings saved'); } catch (e) { bad(e.message); }
         } }, 'Save')),
+      reviewLinkCard(ok, bad),
       notifyCard(),
       diaryPeopleCard(ok, bad),
       h('section', { class: 'card stack', style: 'margin-top:16px' }, h('h2', {}, 'Import past applications'),

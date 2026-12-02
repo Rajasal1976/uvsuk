@@ -47,7 +47,7 @@ async function tooMany(s, ip) {
   return false;
 }
 
-async function sendLink(d, token) {
+async function sendLink(d, token, reminder = false) {
   const user = process.env.ZOHO_SMTP_USER, pass = process.env.ZOHO_SMTP_PASS;
   if (!user || !pass) return false;
   const link = `${SITE}/apply/${d.form}/?resume=${token}`;
@@ -55,11 +55,12 @@ async function sendLink(d, token) {
   const first = (d.name || '').split(/\s+/)[0];
   const phone = settings.phone || '0161 956 2003';
   const what = d.formTitle || 'application';
-  const subject = `Finish your ${what} – Unique Visa Services`;
-  const text = [`Dear ${first || 'client'},`, '', `We’ve saved your ${what}, including any documents you added.`, '', 'When you’re ready, open this link to carry on where you left off:', link, '',
+  const subject = reminder ? `Your ${what} isn’t finished yet – Unique Visa Services` : `Finish your ${what} – Unique Visa Services`;
+  const intro = reminder ? `Just a reminder: you started your ${what} but haven’t sent it to us yet. Your answers and any documents you added are still saved.` : `We’ve saved your ${what}, including any documents you added.`;
+  const text = [`Dear ${first || 'client'},`, '', intro, '', 'When you’re ready, open this link to carry on where you left off:', link, '',
     `The link works until ${until}. Please keep it private: anyone with it can see your application.`, '', `Any questions, call us on ${phone}.`, '', 'Unique Visa Services'].join('\n');
   const html = `<div style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1F2A24;max-width:560px;line-height:1.5">
-<p>Dear ${esc(first || 'client')},</p><p>We’ve saved your ${esc(what)}, including any documents you added.</p>
+<p>Dear ${esc(first || 'client')},</p><p>${esc(intro)}</p>${reminder ? '<p>If you’re stuck on anything, just reply to this email or give us a call and we’ll help.</p>' : ''}
 <p>When you’re ready, press the button to carry on where you left off:</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#14532D;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">Finish my application</a></p>
 <p style="color:#5B6660;font-size:14px">The link works until ${esc(until)}. Please keep it private: anyone with it can see your application.</p>
@@ -124,7 +125,7 @@ export default async (req, context) => {
     if (state.length > 400000) return fail('This application is too big to save.');
     const now = new Date();
     const saved = { ...d, email: clean(body.email).toLowerCase(), formTitle: clean(body.formTitle, 120), name: clean(body.name, 120), state: JSON.parse(state),
-      saved: now.toISOString(), expires: new Date(now.getTime() + DAYS * 864e5).toISOString() };
+      saved: now.toISOString(), expires: new Date(now.getTime() + DAYS * 864e5).toISOString(), reminded: '' };
     await s.setJSON(`d/${body.token}`, saved);
     let emailed = false;
     try { emailed = await sendLink(saved, body.token); } catch (e) { console.error('Saved-form email failed:', e.message); }
@@ -158,4 +159,40 @@ export async function purgeDrafts() {
   const today = now.slice(0, 10);
   await Promise.all(rates.filter((r) => !r.key.startsWith(`rate/${today}`)).map((r) => s.delete(r.key)));
   return n;
+}
+
+// Reminders for saved forms that haven't been sent.
+// Automatic: office-notify.mjs calls remindDrafts() during the day; each saved form gets one
+// reminder, 24 hours after it was saved. Manual: the "Send reminder" button in the back office.
+export async function remindDraft(s, token, d) {
+  const sent = await sendLink(d, token, true);
+  if (!sent) throw new Error('Email isn’t set up: add ZOHO_SMTP_USER and ZOHO_SMTP_PASS in Netlify.');
+  const at = new Date().toISOString();
+  await s.setJSON(`d/${token}`, { ...d, reminded: at, reminders: (d.reminders || 0) + 1 });
+  return at;
+}
+
+export async function remindDrafts() {
+  const s = store();
+  const now = Date.now();
+  const { blobs } = await s.list({ prefix: 'd/' });
+  let n = 0;
+  for (const b of blobs) {
+    const d = await s.get(b.key, { type: 'json' }).catch(() => null);
+    if (!d?.saved || d.reminded || !okEmail(d.email) || d.expires < new Date(now).toISOString()) continue;
+    if (now - new Date(d.saved).getTime() < 24 * 36e5) continue;
+    try { await remindDraft(s, b.key.slice(2), d); n++; } catch (e) { console.error('Saved-form reminder failed:', e.message); }
+  }
+  return n;
+}
+
+// The back office lists saved forms by the first 12 characters of their code
+export async function remindDraftById(id) {
+  if (!/^[a-f0-9]{12}$/.test(String(id || ''))) throw Object.assign(new Error('Saved form not found'), { status: 404 });
+  const s = store();
+  const { blobs } = await s.list({ prefix: `d/${id}` });
+  const key = blobs[0]?.key;
+  const d = key ? await readDraft(s, key.slice(2)) : null;
+  if (!d?.saved) throw Object.assign(new Error('This saved form has expired or has already been sent.'), { status: 404 });
+  return remindDraft(s, key.slice(2), d);
 }

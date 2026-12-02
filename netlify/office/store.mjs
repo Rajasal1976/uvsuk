@@ -25,6 +25,7 @@ export function summarise(a) {
     ref: a.ref, name: a.name, email: a.email, phone: a.phone, service: a.service, formTitle: a.formTitle, country: a.country || '',
     companyName: a.companyName, status: a.status, received: a.received, updated: a.updated,
     visaExpiry: a.visaExpiry || '', expiryReminded: a.expiryReminded || '',
+    reviewRequested: a.reviewRequested || '', firstReply: a.firstReply || '', source: a.source || '',
     nextReminder: openReminders[0] ? { due: openReminders[0].due, text: openReminders[0].text } : null,
     openReminders: openReminders.map((r) => ({ id: r.id, due: r.due, text: r.text })),
     invoices: (a.invoices || []).map((i) => ({ status: i.status, total: i.total, company: i.company })),
@@ -125,7 +126,12 @@ export function manualRecord(input) {
 // Changes allowed from the back office screen.
 export function applyPatch(a, patch = {}) {
   const now = new Date().toISOString();
-  if (patch.status && STATUSES.includes(patch.status)) a.status = patch.status;
+  if (patch.status && STATUSES.includes(patch.status)) {
+    // Moving a record on from "New" counts as the first reply to the client
+    if (a.status === 'New' && patch.status !== 'New' && !a.firstReply) a.firstReply = now;
+    a.status = patch.status;
+  }
+  if (patch.replied && !a.firstReply) { a.firstReply = now; a.notes = [{ at: now, text: 'Marked as replied to the client.' }, ...(a.notes || [])]; }
   if ('visaExpiry' in patch) a.visaExpiry = /^\d{4}-\d{2}-\d{2}$/.test(patch.visaExpiry || '') ? patch.visaExpiry : '';
   for (const k of ['name', 'phone', 'address', 'companyName', 'companyNumber', 'companyAddress', 'service']) if (k in patch) a[k] = clean(patch[k], 500);
   if ('email' in patch) a.email = normEmail(patch.email);
