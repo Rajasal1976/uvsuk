@@ -118,8 +118,26 @@ export function mountOffice(root, cfg) {
   const waitedFor = (iso) => { const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000)); return m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)} h ${m % 60 ? `${m % 60} min` : ''}`.trim() : `${Math.floor(m / 1440)} days`; };
   async function sendReview(a, done, fail) {
     if (!me.settings?.reviewLink) { fail('Add your Google review link first: Settings › Google reviews.'); return; }
-    if (!confirm(`Email ${a.email} asking for a Google review?`)) return;
-    try { const r = (await api('review-email', { ref: a.ref })).app; syncIndex(r); done(r); } catch (e) { fail(e.message); }
+    const profile = await pickReviewProfile(a);
+    if (profile == null) { fail(null); return; }
+    try { const r = (await api('review-email', { ref: a.ref, profile })).app; syncIndex(r); done(r); } catch (e) { fail(e.message); }
+  }
+  // Which Google profile to ask for a review on: the main one (Unique Visa Services) is picked to start with
+  function pickReviewProfile(a) {
+    const list = (me.settings?.reviewProfiles || []).map((p, i) => ({ ...p, i })).filter((p) => p.link);
+    return new Promise((resolve) => {
+      const sel = h('select', {}, list.map((p) => h('option', { value: String(p.i) }, `${p.name}${p.i === 0 ? ' (main)' : ''}`)));
+      const dlg = h('dialog', { style: 'border:0;border-radius:12px;padding:20px;max-width:420px;width:calc(100% - 32px);box-shadow:0 10px 40px rgba(0,0,0,.25)' },
+        h('form', { method: 'dialog', class: 'stack' },
+          h('h2', { style: 'margin:0' }, 'Ask for a Google review'),
+          h('p', { class: 'small', style: 'margin:0' }, `Email ${a.email} asking for a review on:`),
+          h('label', { class: 'f' }, 'Google profile', sel),
+          list.length < (me.settings?.reviewProfiles || []).length ? h('p', { class: 'small muted', style: 'margin:0' }, 'Add the other profiles’ links in ', h('a', { href: '#settings' }, 'Settings › Google reviews'), ' to choose them here.') : null,
+          h('div', { class: 'row' }, h('button', { class: 'btn primary', value: 'send' }, 'Send'), h('button', { class: 'btn', value: 'cancel', formnovalidate: true }, 'Cancel'))));
+      dlg.addEventListener('close', () => { const v = dlg.returnValue === 'send' ? Number(sel.value) : null; dlg.remove(); resolve(v); });
+      document.body.append(dlg);
+      dlg.showModal();
+    });
   }
   const invoiceTag = (a) => {
     const inv = a.invoices || [];
@@ -285,7 +303,7 @@ export function mountOffice(root, cfg) {
           } }, 'Email expiry reminder to client'),
           a.expiryReminded ? h('span', { class: 'small muted' }, `Last sent ${fmtDate(a.expiryReminded)}`) : null) : null,
         a.email ? h('div', { class: 'row', style: reviewDue(a) ? 'background:#E8F2EC;padding:10px 12px;border-radius:6px' : '' },
-          h('button', { class: `btn small${reviewDue(a) ? ' primary' : ''}`, onclick: (e) => { e.target.disabled = true; sendReview(a, (r) => { a = r; flash('Review request sent'); draw(); }, (t) => { flash(t, true); e.target.disabled = false; }); } },
+          h('button', { class: `btn small${reviewDue(a) ? ' primary' : ''}`, onclick: (e) => { e.target.disabled = true; sendReview(a, (r) => { a = r; flash('Review request sent'); draw(); }, (t) => { if (t) flash(t, true); e.target.disabled = false; }); } },
             a.reviewRequested && a.reviewRequested !== 'skipped' ? 'Ask for a Google review again' : 'Ask for a Google review ⭐'),
           a.reviewRequested && a.reviewRequested !== 'skipped' ? h('span', { class: 'small muted' }, `Asked ${fmtDate(a.reviewRequested)}`) : reviewDue(a) ? h('span', { class: 'small' }, 'Case finished: a good time to ask.') : null) : null,
         a.email ? newsletterToggle(a) : null,
@@ -627,7 +645,7 @@ export function mountOffice(root, cfg) {
         due.length ? h('ul', { class: 'td-list' }, due.slice(0, 15).map((a) => h('li', { class: 'td-item' },
           h('div', { class: 'td-text', style: 'cursor:default' }, h('div', {}, h('a', { href: `#app/${a.ref}` }, h('strong', {}, titleCase(a.name) || a.email)), ' · ', a.service || a.formTitle || ''), h('div', { class: 'small muted' }, `${a.email} · ${a.status}`)),
           h('span', { class: 'quick' },
-            h('button', { class: 'btn primary small', disabled: !me.settings?.reviewLink, onclick: (e) => { e.target.disabled = true; sendReview(a, () => { draw(); put(msg, h('p', { class: 'msg ok small' }, `Review request sent to ${a.email}`)); }, (t) => { e.target.disabled = false; put(msg, h('p', { class: 'msg err small' }, t)); }); } }, 'Send'),
+            h('button', { class: 'btn primary small', disabled: !me.settings?.reviewLink, onclick: (e) => { e.target.disabled = true; sendReview(a, () => { draw(); put(msg, h('p', { class: 'msg ok small' }, `Review request sent to ${a.email}`)); }, (t) => { e.target.disabled = false; if (t) put(msg, h('p', { class: 'msg err small' }, t)); }); } }, 'Send'),
             h('button', { class: 'btn small', title: 'Don’t ask this client', onclick: async () => { try { syncIndex((await api('review-skip', { ref: a.ref })).app); draw(); } catch (ex) { put(msg, h('p', { class: 'msg err small' }, ex.message)); } } }, 'Skip'))))) : h('p', { class: 'muted small' }, 'Nobody waiting. When you mark a case as Visa issued, Collected or posted, or Closed, it appears here.'));
     };
     draw();
@@ -1604,13 +1622,21 @@ export function mountOffice(root, cfg) {
   }
 
   function reviewLinkCard(ok, bad) {
-    const input = h('input', { type: 'url', placeholder: 'https://g.page/r/…/review', value: me.settings?.reviewLink || '' });
+    const rows = (me.settings?.reviewProfiles || []).map((p, i) => {
+      const name = h('input', { type: 'text', value: p.name });
+      const site = h('input', { type: 'text', value: p.site, placeholder: 'website.co.uk' });
+      const link = h('input', { type: 'url', placeholder: 'https://g.page/r/…/review', value: p.link });
+      return { name, site, link, el: h('div', { class: 'box stack' },
+        h('strong', {}, i === 0 ? `${p.name} (main: picked first when sending)` : p.name),
+        h('div', { class: 'fields' }, h('label', { class: 'f' }, 'Business name in the email', name), h('label', { class: 'f' }, 'Website in the email', site)),
+        h('label', { class: 'f' }, 'Google review link', link),
+        p.link ? h('a', { class: 'small', href: p.link, target: '_blank', rel: 'noopener' }, 'Test the link ↗') : null) };
+    });
     return h('section', { class: 'card stack', style: 'margin-top:16px' }, h('h2', {}, 'Google reviews'),
-      h('p', { class: 'small', style: 'margin:0' }, 'The link clients press to leave a review. To get it: open your Google Business Profile (search “Unique Visa Services” on Google while signed in), press ', h('strong', {}, 'Ask for reviews'), ' (or Read reviews › Get more reviews), and copy the link.'),
-      h('label', { class: 'f' }, 'Your Google review link', input),
+      h('p', { class: 'small', style: 'margin:0' }, 'The links clients press to leave a review, one for each Google Business Profile. When you ask a client, you pick which one (the main one is picked to start with). To get a link: search the business name on Google while signed in, press ', h('strong', {}, 'Ask for reviews'), ' (or Read reviews › Get more reviews), and copy the link. Leave a link empty if you don’t want to use that profile.'),
+      rows.map((r) => r.el),
       h('div', { class: 'row' },
-        h('button', { class: 'btn primary small', onclick: async () => { try { me.settings = (await api('settings', { reviewLink: input.value })).settings; ok('Review link saved'); } catch (e) { bad(e.message); } } }, 'Save'),
-        input.value ? h('a', { class: 'btn small', href: input.value, target: '_blank', rel: 'noopener' }, 'Test the link ↗') : null));
+        h('button', { class: 'btn primary small', onclick: async () => { try { me.settings = (await api('settings', { reviewProfiles: rows.map((r) => ({ name: r.name.value, site: r.site.value, link: r.link.value })) })).settings; ok('Review links saved'); } catch (e) { bad(e.message); } } }, 'Save review links')));
   }
 
   function settings() {

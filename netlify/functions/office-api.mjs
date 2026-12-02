@@ -19,7 +19,23 @@ const json = (body, status = 200, headers = {}) => new Response(JSON.stringify(b
 const fail = (message, status = 400) => json({ error: message }, status);
 
 const DEFAULT_SETTINGS = { paymentTermsDays: 0, waveProductMain: '', waveProductOther: '', waveVatTaxId: '', reminderDays: 90, tvhFeeVat: 0, uvsFeeVat: 0, newsletterDailyLimit: 200, reviewLink: '', diaryPeople: [{ name: 'Raj', email: '' }, { name: 'Sunita', email: '' }] };
-const getSettings = async () => ({ ...DEFAULT_SETTINGS, ...((await secretStore().get('settings', { type: 'json' })) || {}) });
+// Google review links: one per business profile. The first is the main one (Unique Visa Services).
+const REVIEW_DEFAULTS = [
+  { name: 'Unique Visa Services', site: 'uvsuk.co.uk' },
+  { name: 'Indian e-Visa Online', site: 'indianevisaonline.org.uk' },
+  { name: 'China Visa Expert', site: 'chinavisaexpert.co.uk' },
+  { name: 'UK Immigration Advisory', site: 'ukimmigrationadvisor.co.uk' },
+];
+const reviewProfiles = (s) => REVIEW_DEFAULTS.map((d, i) => {
+  const saved = (Array.isArray(s.reviewProfiles) ? s.reviewProfiles : [])[i] || {};
+  return { name: saved.name || d.name, site: saved.site ?? d.site, link: saved.link ?? (i === 0 ? s.reviewLink || '' : '') };
+});
+const getSettings = async () => {
+  const s = { ...DEFAULT_SETTINGS, ...((await secretStore().get('settings', { type: 'json' })) || {}) };
+  s.reviewProfiles = reviewProfiles(s);
+  s.reviewLink = s.reviewProfiles[0].link || s.reviewProfiles.find((p) => p.link)?.link || '';
+  return s;
+};
 
 export default async (req, context) => {
   const preview = context?.deploy?.context && context.deploy.context !== 'production';
@@ -101,11 +117,13 @@ export default async (req, context) => {
         const a = await getRecord(store, body.ref);
         if (!a) return fail('Record not found', 404);
         if (!a.email) return fail('This record needs an email address first.');
-        const link = (await getSettings()).reviewLink;
-        if (!link) return fail('Add your Google review link first, in Settings › Google reviews.');
-        await sendReviewEmail(a, link);
+        const profiles = (await getSettings()).reviewProfiles;
+        const p = profiles[Number(body.profile) || 0] || profiles[0];
+        if (!p.link) return fail(`Add the Google review link for ${p.name} first, in Settings › Google reviews.`);
+        await sendReviewEmail(a, p);
         a.reviewRequested = new Date().toISOString();
-        a.notes = [{ at: a.reviewRequested, text: `Google review request emailed to ${a.email}.` }, ...(a.notes || [])];
+        a.reviewProfile = p.name;
+        a.notes = [{ at: a.reviewRequested, text: `Google review request (${p.name}) emailed to ${a.email}.` }, ...(a.notes || [])];
         return json({ app: await saveRecord(store, a) });
       }
       case 'review-skip': {
@@ -129,10 +147,14 @@ export default async (req, context) => {
         }
         for (const k of ['tvhFeeVat', 'uvsFeeVat']) if (k in body) s[k] = [0, 20].includes(Number(body[k])) ? Number(body[k]) : 0;
         for (const k of ['waveProductMain', 'waveProductOther', 'waveVatTaxId']) if (k in body) s[k] = String(body[k] || '').slice(0, 200);
-        if ('reviewLink' in body) {
-          const l = String(body.reviewLink || '').trim();
-          if (l && !/^https:\/\/[^\s]+$/.test(l)) return fail('The review link should start with https://');
-          s.reviewLink = l.slice(0, 500);
+        if (Array.isArray(body.reviewProfiles)) {
+          s.reviewProfiles = REVIEW_DEFAULTS.map((d, i) => {
+            const p = body.reviewProfiles[i] || {};
+            const link = String(p.link || '').trim();
+            if (link && !/^https:\/\/[^\s]+$/.test(link)) throw Object.assign(new Error(`The review link for ${p.name || d.name} should start with https://`), { status: 400 });
+            return { name: String(p.name || '').trim().slice(0, 80) || d.name, site: String(p.site ?? d.site).trim().replace(/^https?:\/\//, '').replace(/\/$/, '').slice(0, 100), link: link.slice(0, 500) };
+          });
+          s.reviewLink = s.reviewProfiles[0].link;
         }
         await secretStore().setJSON('settings', s);
         return json({ settings: s });
@@ -313,22 +335,23 @@ async function sendExpiryEmail(a) {
 }
 
 // Asks a finished client for a Google review. Short and personal: these get far more replies than long ones.
-async function sendReviewEmail(a, link) {
+async function sendReviewEmail(a, profile) {
+  const { link, name: biz } = profile, site = profile.site || 'uvsuk.co.uk';
   const user = process.env.ZOHO_SMTP_USER, pass = process.env.ZOHO_SMTP_PASS;
   if (!user || !pass) throw new Error('Email isn’t set up: add ZOHO_SMTP_USER and ZOHO_SMTP_PASS in Netlify.');
   const first = String(a.name || '').split(/\s+/)[0].toLowerCase().replace(/(^|[-'])\p{L}/gu, (c) => c.toUpperCase());
   const phone = settingsJson.phone || '0161 956 2003', email = settingsJson.email || 'hello@uvsuk.com';
   const what = a.service || a.formTitle || 'application';
   const esc = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const text = [`Dear ${first || 'client'},`, '', `Thank you for choosing Unique Visa Services for your ${what}. We hope everything went smoothly.`, '',
+  const text = [`Dear ${first || 'client'},`, '', `Thank you for choosing ${biz} for your ${what}. We hope everything went smoothly.`, '',
     'We’re a small Manchester business and reviews really help other people find us. If you have a minute, we’d be very grateful if you could leave us a quick Google review:', link, '',
-    'If anything wasn’t right, please reply to this email and tell us. We’d like the chance to put it right.', '', 'Thank you,', 'Unique Visa Services', `${phone} | ${email} | uvsuk.co.uk`].join('\n');
+    'If anything wasn’t right, please reply to this email and tell us. We’d like the chance to put it right.', '', 'Thank you,', biz, `${phone} | ${email} | ${site}`].join('\n');
   const html = `<div style="font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color:#1F2A24;max-width:560px;line-height:1.5">
-<p>Dear ${esc(first || 'client')},</p><p>Thank you for choosing Unique Visa Services for your ${esc(what)}. We hope everything went smoothly.</p>
+<p>Dear ${esc(first || 'client')},</p><p>Thank you for choosing ${esc(biz)} for your ${esc(what)}. We hope everything went smoothly.</p>
 <p>We’re a small Manchester business and reviews really help other people find us. If you have a minute, we’d be very grateful if you could leave us a quick Google review:</p>
 <p><a href="${esc(link)}" style="display:inline-block;background:#14532D;color:#fff;text-decoration:none;font-weight:700;padding:12px 22px;border-radius:8px">Leave a Google review ⭐</a></p>
 <p>If anything wasn’t right, please reply to this email and tell us. We’d like the chance to put it right.</p>
-<p>Thank you,<br>Unique Visa Services<br><span style="color:#5B6660;font-size:14px">${esc(phone)} · ${esc(email)} · uvsuk.co.uk</span></p></div>`;
+<p>Thank you,<br>${esc(biz)}<br><span style="color:#5B6660;font-size:14px">${esc(phone)} · ${esc(email)} · ${esc(site)}</span></p></div>`;
   const transport = nodemailer.createTransport({ host: process.env.ZOHO_SMTP_HOST || 'smtp.zoho.com', port: 465, secure: true, auth: { user, pass } });
-  await transport.sendMail({ from: `"Unique Visa Services" <${user}>`, replyTo: email, to: a.email, subject: 'Thank you – could you spare a minute?', text, html });
+  await transport.sendMail({ from: { name: biz, address: user }, replyTo: email, to: a.email, subject: 'Thank you – could you spare a minute?', text, html });
 }
