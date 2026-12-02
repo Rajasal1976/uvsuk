@@ -53,7 +53,7 @@ export default async (req, context) => {
     const ok = checkPassword(body.password, body.name);
     if (!ok) { await guard.fail(); return fail('That password isn’t right.', 401); }
     await guard.clear();
-    return json({ ok: true, user: ok.user }, 200, { 'Set-Cookie': sessionCookie(ok.user) });
+    return json({ ok: true, user: ok.user }, 200, { 'Set-Cookie': sessionCookie(ok.user, !!body.remember) });
   }
   // Who can sign in (names only), so the sign-in screen can ask "who are you?"
   if (action === 'login-options') return json({ people: userNames() });

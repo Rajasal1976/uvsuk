@@ -56,21 +56,27 @@ export function mountOffice(root, cfg) {
     try { name = localStorage.getItem('uvs-office-who') || ''; } catch {}
     if (!people.includes(name)) name = people.length === 1 ? people[0] : '';
     const pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password', required: true });
+    // Lets the phone's password saver remember each person's password under their name
+    const userField = h('input', { type: 'text', name: 'username', autocomplete: 'username', value: name, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
+    let keep = true;
+    try { keep = localStorage.getItem('uvs-office-keep') !== '0'; } catch {}
+    const keepBox = h('input', { type: 'checkbox', checked: keep });
     const err = h('p', { class: 'msg err', hidden: !message, role: 'alert' }, message || '');
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Sign in');
     const whoBox = h('div', { class: 'pills', role: 'group', 'aria-label': 'Who are you?' });
-    const drawWho = () => put(whoBox, people.map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(name === p), onclick: () => { name = p; drawWho(); pw.focus(); } }, p)));
+    const drawWho = () => put(whoBox, people.map((p) => h('button', { type: 'button', class: 'pill', 'aria-pressed': String(name === p), onclick: () => { name = p; userField.value = p; drawWho(); pw.focus(); } }, p)));
     if (people.length) drawWho();
     const form = h('form', { class: 'card login stack', onsubmit: async (e) => {
       e.preventDefault();
       if (people.length && !name) { err.textContent = 'Tap your name first.'; err.hidden = false; return; }
       btn.disabled = true; err.hidden = true;
-      try { await api('login', { password: pw.value, name }); try { localStorage.setItem('uvs-office-who', name); } catch {} await start(); }
+      try { await api('login', { password: pw.value, name, remember: keepBox.checked }); try { localStorage.setItem('uvs-office-who', name); localStorage.setItem('uvs-office-keep', keepBox.checked ? '1' : '0'); } catch {} await start(); }
       catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; pw.select(); }
     } },
     h('div', { class: 'of-brand', style: 'color:var(--green)' }, h('span', {}, 'UVS'), 'Back office'),
     people.length ? h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'small', style: 'font-weight:600;color:var(--muted)' }, 'Who are you?'), whoBox) : null,
-    h('label', { class: 'f', for: 'pw' }, people.length ? 'Your password' : 'Password', pw), err, btn);
+    userField, h('label', { class: 'f', for: 'pw' }, people.length ? 'Your password' : 'Password', pw),
+    h('label', { class: 'row small' }, keepBox, 'Keep me signed in on this device (90 days)'), err, btn);
     root.append(form);
     if (!people.length || name) pw.focus();
   }

@@ -9,7 +9,8 @@
 // OFFICE_PASSWORD (the old shared password) still works and still keeps the sign-in cookies safe,
 // so keep it set. Signing in with it opens everything except email.
 //
-// Signing in gives the browser a cookie that lasts 12 hours. It is signed with OFFICE_PASSWORD,
+// Signing in gives the browser a cookie that lasts 12 hours, or 90 days if "Keep me signed in" is ticked.
+// It is signed with OFFICE_PASSWORD,
 // so changing OFFICE_PASSWORD signs everyone out.
 import { createHmac, createHash, timingSafeEqual } from 'node:crypto';
 
@@ -48,10 +49,12 @@ export function checkPassword(given, name) {
   return same(hash(given), hash(process.env.OFFICE_PASSWORD)) ? { user: '' } : false;
 }
 
-export function sessionCookie(user = '') {
-  const exp = String(Date.now() + HOURS * 3600e3);
+const REMEMBER_DAYS = 90;
+export function sessionCookie(user = '', remember = false) {
+  const secs = remember ? REMEMBER_DAYS * 86400 : HOURS * 3600;
+  const exp = String(Date.now() + secs * 1000);
   const v = user ? `${exp}.${user}` : exp;
-  return `${COOKIE}=${v}.${sign(v)}; Path=/office; HttpOnly; Secure; SameSite=Strict; Max-Age=${HOURS * 3600}`;
+  return `${COOKIE}=${v}.${sign(v)}; Path=/office; HttpOnly; Secure; SameSite=Strict; Max-Age=${secs}`;
 }
 export const clearCookie = () => `${COOKIE}=; Path=/office; HttpOnly; Secure; SameSite=Strict; Max-Age=0`;
 
