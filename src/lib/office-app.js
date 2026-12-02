@@ -55,7 +55,7 @@ export function mountOffice(root, cfg) {
     let name = '';
     try { name = localStorage.getItem('uvs-office-who') || ''; } catch {}
     if (!people.includes(name)) name = people.length === 1 ? people[0] : '';
-    const pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password', required: true });
+    const pw = h('input', { type: 'password', id: 'pw', autocomplete: 'current-password', required: true, style: 'padding-right:64px' });
     // Lets the phone's password saver remember each person's password under their name
     const userField = h('input', { type: 'text', name: 'username', autocomplete: 'username', value: name, hidden: true, 'aria-hidden': 'true', tabindex: '-1' });
     let keep = true;
@@ -75,7 +75,9 @@ export function mountOffice(root, cfg) {
     } },
     h('div', { class: 'of-brand', style: 'color:var(--green)' }, h('span', {}, 'UVS'), 'Back office'),
     people.length ? h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'small', style: 'font-weight:600;color:var(--muted)' }, 'Who are you?'), whoBox) : null,
-    userField, h('label', { class: 'f', for: 'pw' }, people.length ? 'Your password' : 'Password', pw),
+    userField, h('label', { class: 'f', for: 'pw' }, people.length ? 'Your password' : 'Password',
+      h('div', { style: 'position:relative' }, pw,
+        h('button', { type: 'button', class: 'btn link small', 'aria-label': 'Show password', style: 'position:absolute;right:6px;top:50%;transform:translateY(-50%);padding:6px 8px', onclick: (e) => { const show = pw.type === 'password'; pw.type = show ? 'text' : 'password'; e.currentTarget.textContent = show ? 'Hide' : 'Show'; e.currentTarget.setAttribute('aria-label', show ? 'Hide password' : 'Show password'); pw.focus(); } }, 'Show'))),
     h('label', { class: 'row small' }, keepBox, 'Keep me signed in on this device (90 days)'), err, btn);
     root.append(form);
     if (!people.length || name) pw.focus();
