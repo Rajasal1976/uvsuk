@@ -1498,7 +1498,7 @@ export function mountOffice(root, cfg) {
     const text = h('textarea', { rows: '10', style: 'min-height:220px', placeholder: 'Write your message…' });
     const files = h('input', { type: 'file', multiple: true });
     const sigNote = h('p', { class: 'small muted', style: 'margin:0' });
-    const showSig = () => { const a = accounts.find((x) => x.id === from.value); put(sigNote, a?.signature ? `Your signature for ${a.email} is added at the end.` : h('span', {}, 'No signature for this mailbox yet. ', h('a', { href: '#settings' }, 'Add one in Settings'))); };
+    const showSig = () => { const a = accounts.find((x) => x.id === from.value); put(sigNote, a?.signature || a?.signatureHtml ? `Your signature for ${a.email} is added at the end.` : h('span', {}, 'No signature for this mailbox yet. ', h('a', { href: '#settings' }, 'Add one in Settings'))); };
     from.addEventListener('change', showSig); showSig();
     const sendBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Send');
     const form = h('form', { class: 'card stack', onsubmit: async (e) => {
@@ -1538,19 +1538,42 @@ export function mountOffice(root, cfg) {
       const name = h('input', { type: 'text', value: 'Unique Visa Services' });
       const shared = h('input', { type: 'checkbox' });
       const addBtn = h('button', { class: 'btn primary small', type: 'submit' }, 'Add mailbox');
+      const allBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+        allBtn.disabled = true;
+        const done = [], missed = [];
+        for (const a of d.accounts) {
+          put(msg, h('p', { class: 'msg ok' }, `Copying signatures from Zoho… (${a.email})`));
+          try { await api('mail-signature-import', { id: a.id }); done.push(a.email); } catch (x) { missed.push(`${a.email}: ${x.message}`); }
+        }
+        await draw();
+        put(msg, h('div', {}, done.length ? h('p', { class: 'msg ok' }, `Copied from Zoho: ${done.join(', ')}.`) : null, missed.length ? h('p', { class: 'msg err' }, missed.map((m, i) => [i ? h('br') : null, m])) : null));
+      } }, '⬇️ Copy all my signatures from Zoho');
       put(listBox,
+        d.accounts.length ? h('div', { class: 'row' }, allBtn) : null,
         d.accounts.length ? h('ul', { class: 'list' }, d.accounts.map((a) => {
           const nm = h('input', { type: 'text', value: a.name });
           const sig = h('textarea', { rows: '3', placeholder: `e.g.\n${me.user}\nUnique Visa Services` }, a.signature);
           const sh = h('input', { type: 'checkbox', checked: a.owner === 'shared' });
+          const copyBtn = h('button', { class: 'btn small', type: 'button', onclick: async () => {
+            copyBtn.disabled = true; put(msg, h('p', { class: 'msg ok' }, `Copying the signature for ${a.email} from Zoho…`));
+            try { await api('mail-signature-import', { id: a.id }); put(msg, h('p', { class: 'msg ok' }, `Signature for ${a.email} copied from Zoho.`)); draw(); }
+            catch (x) { put(msg, h('p', { class: 'msg err' }, x.message)); copyBtn.disabled = false; }
+          } }, a.signatureHtml ? 'Copy again from Zoho' : 'Copy from Zoho');
+          const sigBox = a.signatureHtml
+            ? h('div', { class: 'stack' },
+                h('span', { class: 'small' }, `Signature (copied from Zoho${a.signatureFrom ? ` on ${new Date(a.signatureFrom).toLocaleDateString('en-GB')}` : ''}, added to the end of every email)`),
+                h('iframe', { class: 'mail-frame', sandbox: '', title: 'Signature', referrerpolicy: 'no-referrer', style: 'min-height:140px;height:160px', srcdoc: `<!doctype html><meta charset="utf-8"><body style="margin:8px;font-family:Arial,sans-serif;font-size:14px">${a.signatureHtml}</body>` }),
+                h('div', { class: 'row' }, copyBtn,
+                  h('button', { class: 'btn small link', type: 'button', onclick: async () => { if (!confirm('Stop using the Zoho signature and type one instead?')) return; try { await api('mail-account-update', { id: a.id, signatureHtml: '' }); draw(); } catch (x) { put(msg, h('p', { class: 'msg err' }, x.message)); } } }, 'Type one instead')))
+            : h('div', { class: 'stack' }, h('label', { class: 'f' }, 'Signature (added to the end of every email)', sig), h('div', { class: 'row' }, copyBtn));
           const edit = h('div', { class: 'stack', hidden: true, style: 'margin-top:10px' },
-            h('label', { class: 'f' }, 'Name clients see', nm), h('label', { class: 'f' }, 'Signature (added to the end of every email)', sig),
+            h('label', { class: 'f' }, 'Name clients see', nm), sigBox,
             h('label', { class: 'row small' }, sh, 'Shared with everyone (like hello@)'),
             h('div', { class: 'row' },
-              h('button', { class: 'btn small primary', onclick: async () => { try { await api('mail-account-update', { id: a.id, name: nm.value, signature: sig.value, shared: sh.checked }); put(msg, h('p', { class: 'msg ok' }, 'Saved.')); draw(); } catch (x) { put(msg, h('p', { class: 'msg err' }, x.message)); } } }, 'Save'),
+              h('button', { class: 'btn small primary', onclick: async () => { try { await api('mail-account-update', { id: a.id, name: nm.value, ...(a.signatureHtml ? {} : { signature: sig.value }), shared: sh.checked }); put(msg, h('p', { class: 'msg ok' }, 'Saved.')); draw(); } catch (x) { put(msg, h('p', { class: 'msg err' }, x.message)); } } }, 'Save'),
               h('button', { class: 'btn small', onclick: async () => { if (!confirm(`Remove ${a.email} from the back office? Nothing is deleted in Zoho.`)) return; try { await api('mail-account-remove', { id: a.id }); draw(); } catch (x) { put(msg, h('p', { class: 'msg err' }, x.message)); } } }, 'Remove')));
           return h('li', {}, h('div', { class: 'row', style: 'justify-content:space-between' },
-            h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'dot', style: `background:${a.color}` }), h('strong', {}, a.email), h('span', { class: 'tag draft' }, a.owner === 'shared' ? 'Shared' : `Only ${a.owner}`)),
+            h('span', { class: 'row', style: 'gap:8px' }, h('span', { class: 'dot', style: `background:${a.color}` }), h('strong', {}, a.email), h('span', { class: 'tag draft' }, a.owner === 'shared' ? 'Shared' : `Only ${a.owner}`), a.signature || a.signatureHtml ? null : h('span', { class: 'small muted' }, 'no signature')),
             h('button', { class: 'btn link small', onclick: () => { edit.hidden = !edit.hidden; } }, 'Edit')),
             a.error ? h('p', { class: 'msg err small', style: 'margin:6px 0 0' }, a.error) : null, edit);
         })) : h('p', { class: 'muted small', style: 'margin:0' }, 'No mailboxes yet.'),

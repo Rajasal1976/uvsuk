@@ -5,7 +5,7 @@ import { publicKey, subscribe, unsubscribe, whoIs, push, messageAlert, applicati
 import settingsJson from '../../content/settings.json' with { type: 'json' };
 import { officeStore, secretStore, readIndex, getRecord, saveRecord, rebuildIndex, applyPatch, manualRecord, STATUSES, recordFromSubmission, groupRef, dataFromOldSubmission } from '../office/store.mjs';
 import { checkPassword, passwordSet, sessionCookie, clearCookie, session, tooManyTries, ingestAllowed, userNames, mailHookToken } from '../office/auth.mjs';
-import { accountsFor, addAccount, updateAccount, removeAccount, inbox, readMessage, attachment, setSeen, trash, send as sendMail } from '../office/mail.mjs';
+import { accountsFor, addAccount, updateAccount, removeAccount, importSignature, inbox, readMessage, attachment, setSeen, trash, send as sendMail } from '../office/mail.mjs';
 import { readList, addSubscribers, setStatus as setSubStatus, removeSubscriber, parseContacts, readCampaigns, createCampaign, sendBatch, sendTest, summary as campaignSummary, validEmail } from '../office/newsletter.mjs';
 import { readDiary, book, change as changeAppt, cancel as cancelAppt, TYPES as APPT_TYPES, CLIENT_TYPES, readTasks, saveTask, setTaskDone, deleteTask, savePhoto, readPhoto, readMessages, saveMessage, setMessageDone, deleteMessage } from '../office/diary.mjs';
 import { COMPANIES, validateInvoice, createInvoice, connection, keysSet, waveCatalogue, disconnect, faAllContacts, waveAllCustomers } from '../office/accounts.mjs';
@@ -273,6 +273,7 @@ export default async (req, context) => {
       case 'mail-accounts': return json({ accounts: await accountsFor(user), hook: user ? `${new URL(req.url).origin}/office/mail-hook/${mailHookToken()}` : '' });
       case 'mail-account-add': return json({ account: await addAccount(user, body) });
       case 'mail-account-update': return json({ account: await updateAccount(user, String(body.id || ''), body) });
+      case 'mail-signature-import': return json({ account: await importSignature(user, String(body.id || '')) });
       case 'mail-account-remove': return json(await removeAccount(user, String(body.id || '')));
       case 'mail': {
         if (!user) return json({ accounts: [], messages: [], needLogin: true });

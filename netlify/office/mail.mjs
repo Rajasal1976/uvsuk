@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto';
 import { getStore } from '@netlify/blobs';
 import { secretStore } from './store.mjs';
 import { push } from './notify.mjs';
+import { signatureFrom, cleanHtml, toText } from './signature.mjs';
 
 export const SHARED = 'shared';
 const LIST_SIZE = 50;
@@ -29,7 +30,7 @@ const err = (message, status = 400) => Object.assign(new Error(message), { statu
 const readAccounts = async () => (await secretStore().get('mail-accounts', { type: 'json' })) || [];
 const saveAccounts = (list) => secretStore().setJSON('mail-accounts', list);
 const canSee = (acc, user) => !!user && (acc.owner === SHARED || acc.owner === user);
-const publicAcc = (a) => ({ id: a.id, email: a.email, owner: a.owner, name: a.name, signature: a.signature || '', color: a.color, added: a.added, error: a.error || '' });
+const publicAcc = (a) => ({ id: a.id, email: a.email, owner: a.owner, name: a.name, signature: a.signature || '', signatureHtml: a.signatureHtml || '', signatureFrom: a.signatureFrom || '', color: a.color, added: a.added, error: a.error || '' });
 
 export async function accountsFor(user) { return (await readAccounts()).filter((a) => canSee(a, user)).map(publicAcc); }
 async function accountFor(user, id) {
@@ -102,6 +103,8 @@ export async function updateAccount(user, id, input) {
   const a = await accountFor(user, id);
   if ('name' in input) a.name = clean(input.name, 80) || 'Unique Visa Services';
   if ('signature' in input) a.signature = clean(input.signature, 1500);
+  // Formatted signature (copied from Zoho): only ever cleared from here, never typed in
+  if ('signatureHtml' in input && !input.signatureHtml) { a.signatureHtml = ''; a.signatureFrom = ''; }
   if ('shared' in input) a.owner = input.shared ? SHARED : user;
   await saveAccounts([...(await readAccounts()).filter((x) => x.id !== id), a]);
   return publicAcc(a);
@@ -113,6 +116,39 @@ export async function removeAccount(user, id) {
   const s = mailStore();
   await Promise.all(['list', 'seen', 'meta'].map((k) => s.delete(`${k}/${id}`).catch(() => {})));
   return { ok: true };
+}
+
+// Copies this mailbox's signature from Zoho: reads the newest emails in its Sent folder and takes
+// the signature block Zoho put in them (see signature.mjs).
+export async function importSignature(user, id) {
+  const a = await accountFor(user, id);
+  const c = imapClient(a);
+  let found = null, looked = 0;
+  const until = Date.now() + 7000; // stay well inside the time a request is allowed
+  try {
+    await c.connect();
+    const folders = await c.list();
+    const sent = folders.find((f) => f.specialUse === '\\Sent') || folders.find((f) => /^(sent|sent items|sent mail)$/i.test(f.name));
+    if (!sent) throw err('Couldn’t find the Sent folder in this mailbox.');
+    const lock = await c.getMailboxLock(sent.path, { readOnly: true });
+    try {
+      const total = c.mailbox.exists;
+      for (let n = total; n >= 1 && n > total - 15 && Date.now() < until && !found; n--) {
+        const m = await c.fetchOne(String(n), { source: true });
+        if (!m?.source || m.source.length > 3 * 1024 * 1024) continue;
+        looked++;
+        found = signatureFrom(await simpleParser(m.source, { skipImageLinks: true }));
+      }
+    } finally { lock.release(); }
+  } finally { await c.logout().catch(() => {}); }
+  if (!found) throw err(looked
+    ? `No Zoho signature in the last ${looked} emails sent from ${a.email}. Send one email from Zoho with the signature on, then try again, or type the signature in instead.`
+    : `Nothing has been sent from ${a.email} yet. Send one email from Zoho with the signature on, then try again.`, 404);
+  const list = await readAccounts();
+  const cur = list.find((x) => x.id === a.id) || a;
+  Object.assign(cur, { signatureHtml: found.html, signature: found.text, signatureFrom: new Date().toISOString() });
+  await saveAccounts([...list.filter((x) => x.id !== a.id), cur]);
+  return publicAcc(cur);
 }
 
 // ---------- reading ----------
@@ -276,14 +312,17 @@ export async function send(user, body) {
     for (const x of mail.attachments || []) files.push({ filename: clean(x.filename, 200) || 'attachment', contentType: x.contentType, content: x.content });
     if (files.reduce((n, f) => n + f.content.length, 0) > 20 * 1024 * 1024) throw err('The attachments are too big to forward from here (over 20 MB). Forward it from Zoho instead.');
   }
-  const sig = a.signature ? `\n\n${a.signature}` : '';
+  const sigText = a.signature || (a.signatureHtml ? toText(a.signatureHtml) : '');
+  const sig = sigText ? `\n\n${sigText}` : '';
   const quote = String(body.quote || '').slice(0, 60000);
   const fullText = `${text}${sig}${quote ? `\n\n${quote}` : ''}`;
-  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${esc(text + sig).replace(/\n/g, '<br>')}${quote ? `<br><br><blockquote style="margin:0 0 0 6px;padding-left:10px;border-left:2px solid #ccc;color:#555">${esc(quote.replace(/^> ?/gm, '')).replace(/\n/g, '<br>')}</blockquote>` : ''}</div>`;
+  // The formatted signature copied from Zoho if there is one, otherwise the typed one
+  const sigHtml = a.signatureHtml ? `<br><br>${cleanHtml(a.signatureHtml)}` : esc(sig).replace(/\n/g, '<br>');
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.5">${esc(text).replace(/\n/g, '<br>')}${sigHtml}${quote ? `<br><br><blockquote style="margin:0 0 0 6px;padding-left:10px;border-left:2px solid #ccc;color:#555">${esc(quote.replace(/^> ?/gm, '')).replace(/\n/g, '<br>')}</blockquote>` : ''}</div>`;
   const transport = nodemailer.createTransport({ host: a.smtpHost, port: 465, secure: true, auth: { user: a.email, pass: a.pass } });
   const inReplyTo = clean(body.inReplyTo, 500);
   const refs = [...(Array.isArray(body.references) ? body.references : []), inReplyTo].map((r) => clean(r, 500)).filter(Boolean).slice(-10);
-  const info = await transport.sendMail({ from: { name: a.name || 'Unique Visa Services', address: a.email }, to, cc: cc.length ? cc : undefined, subject: subject || '(no subject)', text: fullText, html, attachments: files, ...(inReplyTo ? { inReplyTo, references: refs } : {}) });
+  const info = await transport.sendMail({ from: { name: a.name || 'Unique Visa Services', address: a.email }, to, cc: cc.length ? cc : undefined, subject: subject || '(no subject)', text: fullText, html, attachDataUrls: true, attachments: files, ...(inReplyTo ? { inReplyTo, references: refs } : {}) });
   const replyUid = Number(body.replyUid) || 0;
   if (replyUid) {
     await withInbox(a, (c) => c.messageFlagsAdd(String(replyUid), ['\\Answered', '\\Seen'], { uid: true })).catch((e) => console.error('Marking replied failed:', e.message));
