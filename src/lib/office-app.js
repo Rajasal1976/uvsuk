@@ -1311,6 +1311,7 @@ export function mountOffice(root, cfg) {
 
       // This application's unsent invoice in the chosen accounts app, if any: saving again updates it.
       const draftNow = (a.invoices || []).slice().reverse().find((v) => v.app === me.companies[st.company].app && v.status === 'draft' && v.id && !!v.test === !!me.preview);
+      if (!st.date) st.date = draftNow?.date || localToday();
       const send = async (mode, btn) => {
         const unnamed = people().length > 1 && people().some((p) => !p.name.trim());
         if (unnamed && !confirm('Some applicants have no name. Carry on anyway?')) return;
@@ -1324,7 +1325,7 @@ export function mountOffice(root, cfg) {
         card.querySelectorAll('.inv-actions button').forEach((b) => { b.disabled = true; });
         btn.textContent = 'Working…';
         try {
-          const r = await api('invoice', { ref: a.ref, invoice: { company: st.company, mode, billTo, lines: st.lines.map(({ description, person, amount, vat }) => ({ description: person && person.name.trim() ? `${description} – ${person.name.trim()}` : description, amount, vat })) } });
+          const r = await api('invoice', { ref: a.ref, invoice: { company: st.company, mode, date: st.date, billTo, lines: st.lines.map(({ description, person, amount, vat }) => ({ description: person && person.name.trim() ? `${description} – ${person.name.trim()}` : description, amount, vat })) } });
           flash(mode === 'send' ? `Invoice ${r.invoice.number} emailed to ${billTo.email}.` : mode === 'mark' ? `Invoice ${r.invoice.number} saved and marked as sent.` : `Draft invoice ${r.invoice.number} ${draftNow ? 'updated' : 'saved'} in ${app}.`);
           onSaved(r.app);
         } catch (e) {
@@ -1341,7 +1342,9 @@ export function mountOffice(root, cfg) {
           h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'small muted', style: 'font-weight:600' }, 'Bill from'),
             h('div', { class: 'pills' }, pill(st.company === 'tvh', 'Travel Visa Help · FreeAgent', () => { st.company = 'tvh'; st.lines = defaultLines(); draw(); }), pill(st.company === 'uvs', 'Unique Visa Services · Wave', () => { st.company = 'uvs'; st.lines = defaultLines(); draw(); }))),
           h('div', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'small muted', style: 'font-weight:600' }, 'Invoice to'),
-            h('div', { class: 'pills' }, pill(!isCo, 'Personal', () => { st.to = 'Personal'; draw(); }), pill(isCo, 'Company', () => { st.to = 'Company'; draw(); })))),
+            h('div', { class: 'pills' }, pill(!isCo, 'Personal', () => { st.to = 'Personal'; draw(); }), pill(isCo, 'Company', () => { st.to = 'Company'; draw(); }))),
+          h('label', { class: 'stack', style: 'gap:6px' }, h('span', { class: 'small muted', style: 'font-weight:600' }, 'Invoice date'),
+            h('input', { type: 'date', value: st.date, onchange: (e) => { st.date = e.target.value || localToday(); } }))),
         h('div', { class: 'box small' }, h('div', { class: 'muted', style: 'font-weight:600;font-size:12px' }, 'BILLED TO'),
           h('div', { style: 'font-weight:600;font-size:15px' }, billTo.name || h('span', { class: 'muted' }, isCo ? 'No company name on the form: add it in Client details' : 'No name')),
           billTo.isCompany && billTo.companyNumber ? h('div', {}, `Company no. ${billTo.companyNumber}`) : null,
@@ -1362,7 +1365,7 @@ export function mountOffice(root, cfg) {
           h('button', { class: 'btn gold', onclick: (e) => send('send', e.currentTarget) }, 'Send invoice to client')),
         history.length ? h('div', { class: 'stack', style: 'gap:6px' }, h('h3', {}, 'Invoices for this application'),
           h('ul', { class: 'list' }, history.map((i) => h('li', { class: 'row', style: 'justify-content:space-between' },
-            h('span', {}, `${i.number ? `#${i.number} · ` : ''}${money(i.total)} · ${me.companies[i.company]?.name || ''}`, h('div', { class: 'small muted' }, `${i.status === 'draft' ? 'Draft' : i.status === 'marked sent' ? 'Marked as sent' : 'Emailed'} ${fmtDateTime(i.at)}${i.test ? ' · made from the test copy' : ''}`)),
+            h('span', {}, `${i.number ? `#${i.number} · ` : ''}${i.date ? `dated ${fmtDate(i.date)} · ` : ''}${money(i.total)} · ${me.companies[i.company]?.name || ''}`, h('div', { class: 'small muted' }, `${i.status === 'draft' ? 'Draft' : i.status === 'marked sent' ? 'Marked as sent' : 'Emailed'} ${fmtDateTime(i.at)}${i.test ? ' · made from the test copy' : ''}`)),
             i.openUrl ? h('a', { class: 'btn small', href: i.openUrl, target: '_blank', rel: 'noopener' }, `Open in ${i.app === 'wave' ? 'Wave' : 'FreeAgent'}`) : null)))) : null);
       totals();
     };

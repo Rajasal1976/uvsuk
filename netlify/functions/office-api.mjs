@@ -106,7 +106,7 @@ export default async (req, context) => {
         const idx = list.map((v, i) => [v, i]).reverse().find(([v]) => v.app === app && v.status === 'draft' && !!v.test === !!preview && v.id)?.[1] ?? -1;
         const made = await createInvoice(inv, await getSettings(), idx >= 0 ? list[idx].id : undefined);
         const { error: sendError, ...saved } = made;
-        const entry = { ...saved, company: inv.company, app, at: new Date().toISOString(), billedTo: inv.billTo.name, lines: inv.lines, test: !!preview };
+        const entry = { ...saved, company: inv.company, app, at: new Date().toISOString(), billedTo: inv.billTo.name, date: inv.date, lines: inv.lines, test: !!preview };
         const sameInvoice = idx >= 0 && String(list[idx].id) === String(made.id);
         a.invoices = sameInvoice ? list.map((v, i) => (i === idx ? entry : v)) : [...list, entry];
         const what = sendError ? `saved as a draft, but couldn’t be ${inv.mode === 'mark' ? 'marked as sent' : 'emailed'} (${sendError})`

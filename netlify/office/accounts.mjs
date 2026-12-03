@@ -130,6 +130,7 @@ async function faInvoice(inv, settings, existingId) {
   const contactUrl = await faContact(inv.billTo);
   const fields = {
     contact: contactUrl,
+    dated_on: inv.date,
     payment_terms_in_days: Number(settings.paymentTermsDays ?? 0),
     currency: 'GBP',
     comments: [inv.reference ? `Your reference: ${inv.reference}` : '', inv.billTo.isCompany && inv.billTo.companyNumber ? `Company number: ${inv.billTo.companyNumber}` : ''].filter(Boolean).join('\n') || undefined,
@@ -146,7 +147,7 @@ async function faInvoice(inv, settings, existingId) {
       invoice = invoice || (await faRequest('GET', `/invoices/${existingId}`)).invoice;
     }
   }
-  if (!invoice) ({ invoice } = await faRequest('POST', '/invoices', { invoice: { ...fields, dated_on: today(), invoice_items: items } }));
+  if (!invoice) ({ invoice } = await faRequest('POST', '/invoices', { invoice: { ...fields, invoice_items: items } }));
 
   const id = String(invoice.url).split('/').pop();
   const conn = await secretStore().get('freeagent', { type: 'json' });
@@ -268,14 +269,14 @@ async function waveInvoice(inv, settings, existingId) {
     const was = found?.business?.invoice?.status;
     if (['DRAFT', 'SAVED', 'UNSENT'].includes(was)) {
       const d = await waveQuery(`mutation ($input: InvoicePatchInput!) { invoicePatch(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl total { value } } } }`, {
-        input: { id: existingId, customerId, memo: memo || undefined, items },
+        input: { id: existingId, customerId, invoiceDate: inv.date, memo: memo || undefined, items },
       }).catch(() => null);
       if (d?.invoicePatch?.didSucceed) { invoice = d.invoicePatch.invoice; needsApproval = was === 'DRAFT'; }
     }
   }
   if (!invoice) {
     const d = await waveQuery(`mutation ($input: InvoiceCreateInput!) { invoiceCreate(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl total { value } } } }`, {
-      input: { businessId: b.id, customerId, invoiceDate: today(), memo: memo || undefined, items },
+      input: { businessId: b.id, customerId, invoiceDate: inv.date, memo: memo || undefined, items },
     });
     invoice = waveCheck(d.invoiceCreate, 'create the invoice').invoice;
   }
@@ -324,8 +325,11 @@ export function validateInvoice(inv) {
   const lines = (inv.lines || []).map((l) => ({ description: String(l.description || '').trim().slice(0, 300), amount: money(l.amount), vat: [0, 5, 20].includes(Number(l.vat)) ? Number(l.vat) : 0 })).filter((l) => l.description && l.amount !== 0);
   if (!lines.length) throw new InputError('Add at least one line with an amount.');
   if (lines.some((l) => !Number.isFinite(l.amount) || Math.abs(l.amount) > 100000)) throw new InputError('One of the amounts doesn’t look right.');
+  // Invoice date: whatever was picked on screen, or today if none.
+  const date = String(inv.date || '').trim() || today();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || date < '2000-01-01' || date > '2099-12-31') throw new InputError('The invoice date doesn’t look right.');
   return {
-    company: inv.company, mode: ['send', 'mark'].includes(inv.mode) ? inv.mode : 'draft', reference: String(inv.reference || '').slice(0, 60),
+    company: inv.company, mode: ['send', 'mark'].includes(inv.mode) ? inv.mode : 'draft', date, reference: String(inv.reference || '').slice(0, 60),
     billTo: { name: String(b.name).trim().slice(0, 200), email: String(b.email).trim(), phone: String(b.phone || '').slice(0, 60), address: String(b.address || '').slice(0, 500), companyNumber: String(b.companyNumber || '').slice(0, 60), isCompany: !!b.isCompany, contactName: String(b.contactName || '').slice(0, 200) },
     lines,
   };
