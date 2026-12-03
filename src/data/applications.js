@@ -938,6 +938,18 @@ const indianPassport = {
         yesNo('usedIndianPassport', 'Have you travelled on your Indian passport since becoming British?', { showIf: { name: 'visaType', is: 'Surrender certificate' } }),
       ],
     },
+    {
+      id: 'work',
+      title: 'Your work',
+      intro: 'Indian passport and OCI applications ask for your occupation.',
+      fields: [
+        { name: 'occupation', label: 'Present occupation', type: 'select', required: true, options: [...indiaWorking, 'Student', 'Housewife / homemaker', 'Retired', 'Not working', 'Other'] },
+        { name: 'employer', label: 'Employer or business name', type: 'text', required: true, half: true, showIf: { name: 'occupation', is: indiaWorking } },
+        { name: 'designation', label: 'Your job title', type: 'text', required: true, half: true, showIf: { name: 'occupation', is: indiaWorking } },
+        { name: 'employerAddress', label: 'Employer address', type: 'textarea', showIf: { name: 'occupation', is: indiaWorking } },
+        { name: 'occupationOther', label: 'Please describe', type: 'text', required: true, showIf: { name: 'occupation', is: 'Other' } },
+      ],
+    },
     contactStep(),
   ],
   docsIntro: {
