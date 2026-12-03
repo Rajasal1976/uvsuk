@@ -139,7 +139,7 @@ async function faInvoice(inv, settings) {
   const id = String(invoice.url).split('/').pop();
   let status = 'draft';
   if (inv.mode === 'send') {
-    await faRequest('POST', `/invoices/${id}/send_email`, { invoice: { email: { to: inv.billTo.email, subject: `Invoice ${invoice.reference || ''} from Travel Visa Help`.replace(/\s+/g, ' '), body: emailBody(inv, 'Travel Visa Help') } } });
+    await faRequest('POST', `/invoices/${id}/send_email`, { invoice: { email: { ...(process.env.FREEAGENT_FROM_EMAIL ? { from: process.env.FREEAGENT_FROM_EMAIL } : {}),to: inv.billTo.email, subject: `Invoice ${invoice.reference || ''} from Travel Visa Help`.replace(/\s+/g, ' '), body: emailBody(inv, 'Travel Visa Help') } } });
     status = 'sent';
   } else if (inv.mode === 'mark') {
     await faRequest('PUT', `/invoices/${id}/transitions/mark_as_sent`);
