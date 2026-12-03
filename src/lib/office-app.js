@@ -1309,6 +1309,8 @@ export function mountOffice(root, cfg) {
         sub.textContent = money(net); vatEl.textContent = money(vat); tot.textContent = money(net + vat);
       };
 
+      // This application's unsent invoice in the chosen accounts app, if any: saving again updates it.
+      const draftNow = (a.invoices || []).slice().reverse().find((v) => v.app === me.companies[st.company].app && v.status === 'draft' && v.id && !!v.test === !!me.preview);
       const send = async (mode, btn) => {
         const unnamed = people().length > 1 && people().some((p) => !p.name.trim());
         if (unnamed && !confirm('Some applicants have no name. Carry on anyway?')) return;
@@ -1316,15 +1318,20 @@ export function mountOffice(root, cfg) {
         if (missing) return flash(missing, true);
         const total = tot.textContent;
         const app = me.companies[st.company].appName;
-        if (mode === 'send' && !confirm(`Create the invoice in ${app} and email it to ${billTo.email}?\n\n${billTo.name}\nTotal ${total}`)) return;
-        if (mode === 'mark' && !confirm(`Create the invoice in ${app} and mark it as sent, without emailing the client?\n\nTotal ${total}`)) return;
+        const verb = draftNow ? `Update draft invoice ${draftNow.number ? '#' + draftNow.number + ' ' : ''}in ${app}` : `Create the invoice in ${app}`;
+        if (mode === 'send' && !confirm(`${verb} and email it to ${billTo.email}?\n\n${billTo.name}\nTotal ${total}`)) return;
+        if (mode === 'mark' && !confirm(`${verb} and mark it as sent, without emailing the client?\n\nTotal ${total}`)) return;
         card.querySelectorAll('.inv-actions button').forEach((b) => { b.disabled = true; });
         btn.textContent = 'Working…';
         try {
           const r = await api('invoice', { ref: a.ref, invoice: { company: st.company, mode, billTo, lines: st.lines.map(({ description, person, amount, vat }) => ({ description: person && person.name.trim() ? `${description} – ${person.name.trim()}` : description, amount, vat })) } });
-          flash(mode === 'send' ? `Invoice ${r.invoice.number} emailed to ${billTo.email}.` : mode === 'mark' ? `Invoice ${r.invoice.number} saved and marked as sent.` : `Draft invoice ${r.invoice.number} saved in ${app}.`);
+          flash(mode === 'send' ? `Invoice ${r.invoice.number} emailed to ${billTo.email}.` : mode === 'mark' ? `Invoice ${r.invoice.number} saved and marked as sent.` : `Draft invoice ${r.invoice.number} ${draftNow ? 'updated' : 'saved'} in ${app}.`);
           onSaved(r.app);
-        } catch (e) { flash(e.message, true); draw(); }
+        } catch (e) {
+          // If the draft was made but sending failed, the record still keeps it, so show that.
+          if (e.data?.app) { flash(`Draft invoice ${e.data.invoice?.number || ''} is saved in ${app}, but it couldn’t be ${mode === 'mark' ? 'marked as sent' : 'emailed'}: ${e.message}. Press the button again to retry; it will reuse the same invoice.`.replace(/\s+/g, ' '), true); onSaved(e.data.app); }
+          else { flash(e.message, true); draw(); }
+        }
       };
 
       const history = (a.invoices || []).slice().reverse();
@@ -1350,7 +1357,7 @@ export function mountOffice(root, cfg) {
           h('div', { class: 'row small muted', style: 'justify-content:space-between' }, 'VAT', vatEl),
           h('div', { class: 'total' }, h('span', { style: 'font-weight:600' }, 'Total'), tot)),
         h('div', { class: 'row inv-actions', style: 'justify-content:flex-end' },
-          h('button', { class: 'btn', onclick: (e) => send('draft', e.currentTarget) }, 'Save as draft'),
+          h('button', { class: 'btn', onclick: (e) => send('draft', e.currentTarget) }, draftNow ? 'Update draft' : 'Save as draft'),
           h('button', { class: 'btn', onclick: (e) => send('mark', e.currentTarget) }, 'Save as sent (no email)'),
           h('button', { class: 'btn gold', onclick: (e) => send('send', e.currentTarget) }, 'Send invoice to client')),
         history.length ? h('div', { class: 'stack', style: 'gap:6px' }, h('h3', {}, 'Invoices for this application'),

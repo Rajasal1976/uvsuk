@@ -124,29 +124,46 @@ async function faContact(bill) {
   return made.url;
 }
 
-async function faInvoice(inv, settings) {
+// Builds the invoice in FreeAgent. If this record already has a FreeAgent draft (existingId),
+// that draft is updated rather than a new invoice being created.
+async function faInvoice(inv, settings, existingId) {
   const contactUrl = await faContact(inv.billTo);
-  const { invoice } = await faRequest('POST', '/invoices', {
-    invoice: {
-      contact: contactUrl,
-      dated_on: today(),
-      payment_terms_in_days: Number(settings.paymentTermsDays ?? 0),
-      currency: 'GBP',
-      comments: [inv.reference ? `Your reference: ${inv.reference}` : '', inv.billTo.isCompany && inv.billTo.companyNumber ? `Company number: ${inv.billTo.companyNumber}` : ''].filter(Boolean).join('\n') || undefined,
-      invoice_items: inv.lines.map((l) => ({ item_type: 'Services', description: l.description, quantity: 1, price: money(l.amount).toFixed(2), ...(Number(l.vat) ? { sales_tax_rate: String(Number(l.vat)) } : {}) })),
-    },
-  });
-  const id = String(invoice.url).split('/').pop();
-  let status = 'draft';
-  if (inv.mode === 'send') {
-    await faRequest('POST', `/invoices/${id}/send_email`, { invoice: { email: { ...(process.env.FREEAGENT_FROM_EMAIL ? { from: process.env.FREEAGENT_FROM_EMAIL } : {}),to: inv.billTo.email, subject: `Invoice ${invoice.reference || ''} from Travel Visa Help`.replace(/\s+/g, ' '), body: emailBody(inv, 'Travel Visa Help') } } });
-    status = 'sent';
-  } else if (inv.mode === 'mark') {
-    await faRequest('PUT', `/invoices/${id}/transitions/mark_as_sent`);
-    status = 'marked sent';
+  const fields = {
+    contact: contactUrl,
+    payment_terms_in_days: Number(settings.paymentTermsDays ?? 0),
+    currency: 'GBP',
+    comments: [inv.reference ? `Your reference: ${inv.reference}` : '', inv.billTo.isCompany && inv.billTo.companyNumber ? `Company number: ${inv.billTo.companyNumber}` : ''].filter(Boolean).join('\n') || undefined,
+  };
+  const items = inv.lines.map((l) => ({ item_type: 'Services', description: l.description, quantity: 1, price: money(l.amount).toFixed(2), ...(Number(l.vat) ? { sales_tax_rate: String(Number(l.vat)) } : {}) }));
+
+  let invoice = null;
+  if (existingId) {
+    // Only reuse it if it still exists in FreeAgent and is still a draft.
+    const found = await faRequest('GET', `/invoices/${existingId}`).catch(() => null);
+    if (found?.invoice && String(found.invoice.status || '').toLowerCase() === 'draft') {
+      const oldItems = (found.invoice.invoice_items || []).map((it) => ({ url: it.url, _destroy: 1 }));
+      ({ invoice } = await faRequest('PUT', `/invoices/${existingId}`, { invoice: { ...fields, invoice_items: [...oldItems, ...items] } }));
+      invoice = invoice || (await faRequest('GET', `/invoices/${existingId}`)).invoice;
+    }
   }
+  if (!invoice) ({ invoice } = await faRequest('POST', '/invoices', { invoice: { ...fields, dated_on: today(), invoice_items: items } }));
+
+  const id = String(invoice.url).split('/').pop();
   const conn = await secretStore().get('freeagent', { type: 'json' });
-  return { id, number: invoice.reference || '', status, total: money(invoice.total_value ?? total(inv.lines)), openUrl: conn?.subdomain ? `https://${conn.subdomain}.freeagent.com/invoices/${id}` : 'https://login.freeagent.com/' };
+  const result = { id, number: invoice.reference || '', status: 'draft', total: money(invoice.total_value ?? total(inv.lines)), openUrl: conn?.subdomain ? `https://${conn.subdomain}.freeagent.com/invoices/${id}` : 'https://login.freeagent.com/' };
+  try {
+    if (inv.mode === 'send') {
+      await faRequest('POST', `/invoices/${id}/send_email`, { invoice: { email: { ...(process.env.FREEAGENT_FROM_EMAIL ? { from: process.env.FREEAGENT_FROM_EMAIL } : {}), to: inv.billTo.email, subject: `Invoice ${invoice.reference || ''} from Travel Visa Help`.replace(/\s+/g, ' '), body: emailBody(inv, 'Travel Visa Help') } } });
+      result.status = 'sent';
+    } else if (inv.mode === 'mark') {
+      await faRequest('PUT', `/invoices/${id}/transitions/mark_as_sent`);
+      result.status = 'marked sent';
+    }
+  } catch (e) {
+    // The draft exists in FreeAgent even though sending failed: keep hold of it so the next try reuses it.
+    result.error = e.message;
+  }
+  return result;
 }
 
 // ---------- Wave ----------
@@ -232,40 +249,60 @@ export async function waveAllCustomers() {
   return out;
 }
 
-async function waveInvoice(inv, settings) {
+// Builds the invoice in Wave. If this record already has a Wave draft (existingId),
+// that draft is updated rather than a new invoice being created.
+async function waveInvoice(inv, settings, existingId) {
   const b = await waveBusiness();
   const mainProduct = settings.waveProductMain, otherProduct = settings.waveProductOther || settings.waveProductMain;
   if (!mainProduct) throw new Error('Choose which Wave product to use for invoice lines first (Settings › Wave).');
   const customerId = await waveCustomer(b.id, inv.billTo);
   const memo = [inv.reference ? `Your reference: ${inv.reference}` : '', inv.billTo.isCompany && inv.billTo.companyNumber ? `Company number: ${inv.billTo.companyNumber}` : ''].filter(Boolean).join('\n');
-  const d = await waveQuery(`mutation ($input: InvoiceCreateInput!) { invoiceCreate(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl total { value } } } }`, {
-    input: {
-      businessId: b.id, customerId, invoiceDate: today(), memo: memo || undefined,
-      items: inv.lines.map((l, i) => ({
-        productId: i === 0 ? mainProduct : otherProduct, description: l.description, quantity: 1, unitPrice: money(l.amount).toFixed(2),
-        ...(Number(l.vat) && settings.waveVatTaxId ? { taxes: [{ salesTaxId: settings.waveVatTaxId }] } : {}),
-      })),
-    },
-  });
-  const invoice = waveCheck(d.invoiceCreate, 'create the invoice').invoice;
-  let status = 'draft';
-  if (inv.mode === 'mark') {
-    const a = await waveQuery('mutation ($input: InvoiceApproveInput!) { invoiceApprove(input: $input) { didSucceed inputErrors { message } } }', { input: { invoiceId: invoice.id } });
-    waveCheck(a.invoiceApprove, 'approve the invoice');
-    const m = await waveQuery('mutation ($input: InvoiceMarkSentInput!) { invoiceMarkSent(input: $input) { didSucceed inputErrors { message } } }', { input: { invoiceId: invoice.id, sendMethod: 'MARKED_SENT' } });
-    waveCheck(m.invoiceMarkSent, 'mark the invoice as sent');
-    status = 'marked sent';
+  const items = inv.lines.map((l, i) => ({
+    productId: i === 0 ? mainProduct : otherProduct, description: l.description, quantity: 1, unitPrice: money(l.amount).toFixed(2),
+    ...(Number(l.vat) && settings.waveVatTaxId ? { taxes: [{ salesTaxId: settings.waveVatTaxId }] } : {}),
+  }));
+
+  let invoice = null, needsApproval = true;
+  if (existingId) {
+    const found = await waveQuery('query ($b: ID!, $id: ID!) { business(id: $b) { invoice(id: $id) { id status } } }', { b: b.id, id: existingId }).catch(() => null);
+    const was = found?.business?.invoice?.status;
+    if (['DRAFT', 'SAVED', 'UNSENT'].includes(was)) {
+      const d = await waveQuery(`mutation ($input: InvoicePatchInput!) { invoicePatch(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl total { value } } } }`, {
+        input: { id: existingId, customerId, memo: memo || undefined, items },
+      }).catch(() => null);
+      if (d?.invoicePatch?.didSucceed) { invoice = d.invoicePatch.invoice; needsApproval = was === 'DRAFT'; }
+    }
   }
-  if (inv.mode === 'send') {
-    const a = await waveQuery('mutation ($input: InvoiceApproveInput!) { invoiceApprove(input: $input) { didSucceed inputErrors { message } } }', { input: { invoiceId: invoice.id } });
-    waveCheck(a.invoiceApprove, 'approve the invoice');
-    const s = await waveQuery('mutation ($input: InvoiceSendInput!) { invoiceSend(input: $input) { didSucceed inputErrors { message } } }', {
-      input: { invoiceId: invoice.id, to: [inv.billTo.email], subject: `Invoice ${invoice.invoiceNumber} from Unique Visa Services`, message: emailBody(inv, 'Unique Visa Services'), attachPDF: true },
+  if (!invoice) {
+    const d = await waveQuery(`mutation ($input: InvoiceCreateInput!) { invoiceCreate(input: $input) { didSucceed inputErrors { message path } invoice { id invoiceNumber viewUrl total { value } } } }`, {
+      input: { businessId: b.id, customerId, invoiceDate: today(), memo: memo || undefined, items },
     });
-    waveCheck(s.invoiceSend, 'email the invoice');
-    status = 'sent';
+    invoice = waveCheck(d.invoiceCreate, 'create the invoice').invoice;
   }
-  return { id: invoice.id, number: invoice.invoiceNumber || '', status, total: money(invoice.total?.value ?? total(inv.lines)), openUrl: invoice.viewUrl || 'https://next.waveapps.com/' };
+
+  const result = { id: invoice.id, number: invoice.invoiceNumber || '', status: 'draft', total: money(invoice.total?.value ?? total(inv.lines)), openUrl: invoice.viewUrl || 'https://next.waveapps.com/' };
+  try {
+    if ((inv.mode === 'mark' || inv.mode === 'send') && needsApproval) {
+      const a = await waveQuery('mutation ($input: InvoiceApproveInput!) { invoiceApprove(input: $input) { didSucceed inputErrors { message } } }', { input: { invoiceId: invoice.id } });
+      waveCheck(a.invoiceApprove, 'approve the invoice');
+    }
+    if (inv.mode === 'mark') {
+      const m = await waveQuery('mutation ($input: InvoiceMarkSentInput!) { invoiceMarkSent(input: $input) { didSucceed inputErrors { message } } }', { input: { invoiceId: invoice.id, sendMethod: 'MARKED_SENT' } });
+      waveCheck(m.invoiceMarkSent, 'mark the invoice as sent');
+      result.status = 'marked sent';
+    }
+    if (inv.mode === 'send') {
+      const s = await waveQuery('mutation ($input: InvoiceSendInput!) { invoiceSend(input: $input) { didSucceed inputErrors { message } } }', {
+        input: { invoiceId: invoice.id, to: [inv.billTo.email], subject: `Invoice ${invoice.invoiceNumber} from Unique Visa Services`, message: emailBody(inv, 'Unique Visa Services'), attachPDF: true },
+      });
+      waveCheck(s.invoiceSend, 'email the invoice');
+      result.status = 'sent';
+    }
+  } catch (e) {
+    // Keep hold of the invoice even though the last step failed, so the next try reuses it.
+    result.error = e.message;
+  }
+  return result;
 }
 
 // ---------- shared ----------
@@ -294,6 +331,6 @@ export function validateInvoice(inv) {
   };
 }
 
-export async function createInvoice(inv, settings) {
-  return COMPANIES[inv.company].app === 'freeagent' ? faInvoice(inv, settings) : waveInvoice(inv, settings);
+export async function createInvoice(inv, settings, existingId) {
+  return COMPANIES[inv.company].app === 'freeagent' ? faInvoice(inv, settings, existingId) : waveInvoice(inv, settings, existingId);
 }

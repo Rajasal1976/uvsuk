@@ -99,10 +99,22 @@ export default async (req, context) => {
         const a = await getRecord(store, body.ref);
         if (!a) return fail('Record not found', 404);
         const inv = validateInvoice({ ...body.invoice, reference: a.ref });
-        const made = await createInvoice(inv, await getSettings());
-        a.invoices = [...(a.invoices || []), { ...made, company: inv.company, app: COMPANIES[inv.company].app, at: new Date().toISOString(), billedTo: inv.billTo.name, lines: inv.lines, test: !!preview }];
-        a.notes = [{ at: new Date().toISOString(), text: `Invoice ${made.number || ''} ${made.status === 'sent' ? 'emailed to ' + inv.billTo.email : made.status === 'marked sent' ? 'saved and marked as sent (not emailed)' : 'saved as a draft'} in ${COMPANIES[inv.company].appName} (£${made.total.toFixed(2)}).`.replace(/\s+/g, ' ') }, ...(a.notes || [])];
-        return json({ app: await saveRecord(store, a), invoice: made });
+        // Reuse this record's latest unsent invoice in the same accounts app, so pressing
+        // Save or Send again updates that invoice instead of making a new one.
+        const app = COMPANIES[inv.company].app;
+        const list = a.invoices || [];
+        const idx = list.map((v, i) => [v, i]).reverse().find(([v]) => v.app === app && v.status === 'draft' && !!v.test === !!preview && v.id)?.[1] ?? -1;
+        const made = await createInvoice(inv, await getSettings(), idx >= 0 ? list[idx].id : undefined);
+        const { error: sendError, ...saved } = made;
+        const entry = { ...saved, company: inv.company, app, at: new Date().toISOString(), billedTo: inv.billTo.name, lines: inv.lines, test: !!preview };
+        const sameInvoice = idx >= 0 && String(list[idx].id) === String(made.id);
+        a.invoices = sameInvoice ? list.map((v, i) => (i === idx ? entry : v)) : [...list, entry];
+        const what = sendError ? `saved as a draft, but couldn’t be ${inv.mode === 'mark' ? 'marked as sent' : 'emailed'} (${sendError})`
+          : made.status === 'sent' ? 'emailed to ' + inv.billTo.email : made.status === 'marked sent' ? 'saved and marked as sent (not emailed)' : sameInvoice ? 'draft updated' : 'saved as a draft';
+        a.notes = [{ at: new Date().toISOString(), text: `Invoice ${made.number || ''} ${what} in ${COMPANIES[inv.company].appName} (£${made.total.toFixed(2)}).`.replace(/\s+/g, ' ') }, ...(a.notes || [])];
+        const rec = await saveRecord(store, a);
+        if (sendError) return json({ app: rec, invoice: saved, error: sendError }, 502);
+        return json({ app: rec, invoice: saved });
       }
       case 'remind-email': {
         const a = await getRecord(store, body.ref);
