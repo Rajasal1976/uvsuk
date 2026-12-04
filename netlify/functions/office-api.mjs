@@ -10,6 +10,7 @@ import { readList, addSubscribers, setStatus as setSubStatus, removeSubscriber, 
 import { readDiary, book, change as changeAppt, cancel as cancelAppt, TYPES as APPT_TYPES, CLIENT_TYPES, readTasks, saveTask, setTaskDone, deleteTask, savePhoto, readPhoto, readMessages, saveMessage, setMessageDone, deleteMessage } from '../office/diary.mjs';
 import { COMPANIES, validateInvoice, createInvoice, connection, keysSet, waveCatalogue, disconnect, faAllContacts, waveAllCustomers } from '../office/accounts.mjs';
 import { readContacts, importContacts, saveContact, deleteContact } from '../office/contacts.mjs';
+import { readTracker, saveTab, deleteTab, saveRow, setRowDone, deleteRow } from '../office/tracker.mjs';
 import { getStore } from '@netlify/blobs';
 import { remindDraftById } from './apply-draft.mjs';
 
@@ -254,6 +255,13 @@ export default async (req, context) => {
         if (!body.id && !preview) await messageAlert(people, r.message, r.message.photo ? await readPhoto(store, r.message.photo).catch(() => null) : null);
         return json(r);
       }
+      // ---------- application tracker ----------
+      case 'tracker': return json(await readTracker(store));
+      case 'tracker-tab-save': return json(await saveTab(store, body));
+      case 'tracker-tab-delete': return json(await deleteTab(store, String(body.id || '')));
+      case 'tracker-row-save': return json(await saveRow(store, body, user));
+      case 'tracker-row-done': return json(await setRowDone(store, String(body.tab || ''), String(body.id || ''), body.done !== false));
+      case 'tracker-row-delete': return json(await deleteRow(store, String(body.tab || ''), String(body.id || '')));
       case 'contacts': return json({ contacts: await readContacts(store) });
       case 'contact-save': return json(await saveContact(store, body));
       case 'contact-delete': return json(await deleteContact(store, String(body.id || '')));

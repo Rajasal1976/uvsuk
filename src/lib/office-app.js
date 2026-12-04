@@ -1,5 +1,5 @@
 // The back office screens (/office/). Talks to netlify/functions/office-api.mjs.
-// Pages: Home (what needs doing), Applications, Diary (appointments), To do (simple list with photos), Messages (phone messages), Clients, one record (details + invoice), New record, Settings.
+// Pages: Home (what needs doing), Applications, Tracker (application tracker with tabs), Diary (appointments), To do (simple list with photos), Messages (phone messages), Clients, one record (details + invoice), New record, Settings.
 
 const h = (tag, attrs = {}, ...children) => {
   const el = document.createElement(tag);
@@ -103,7 +103,7 @@ export function mountOffice(root, cfg) {
     root.append(
       h('header', { class: 'of-top' },
         h('div', { class: 'of-brand' }, h('span', {}, 'UVS'), 'Back office'),
-        h('nav', { class: 'of-nav', 'aria-label': 'Back office' }, link('home', 'Home'), link('apps', 'Applications'), link('diary', 'Diary'), link('todo', 'To do'), me?.user ? h('a', { href: '#mail', 'aria-current': current === 'mail' ? 'page' : false }, 'Email ', h('span', { class: 'badge mail-badge', hidden: !unreadMail }, String(unreadMail))) : null, h('a', { href: '#messages', 'aria-current': current === 'messages' ? 'page' : false }, 'Messages ', h('span', { class: 'badge', hidden: !openMsgs }, String(openMsgs))), link('clients', 'Clients'), link('contacts', 'Address book'), link('newsletter', 'Newsletter'), link('new', '+ New record'), link('settings', 'Settings'), h('a', { href: '/admin/' }, 'Edit website ↗'))),
+        h('nav', { class: 'of-nav', 'aria-label': 'Back office' }, link('home', 'Home'), link('apps', 'Applications'), link('tracker', 'Tracker'), link('diary', 'Diary'), link('todo', 'To do'), me?.user ? h('a', { href: '#mail', 'aria-current': current === 'mail' ? 'page' : false }, 'Email ', h('span', { class: 'badge mail-badge', hidden: !unreadMail }, String(unreadMail))) : null, h('a', { href: '#messages', 'aria-current': current === 'messages' ? 'page' : false }, 'Messages ', h('span', { class: 'badge', hidden: !openMsgs }, String(openMsgs))), link('clients', 'Clients'), link('contacts', 'Address book'), link('newsletter', 'Newsletter'), link('new', '+ New record'), link('settings', 'Settings'), h('a', { href: '/admin/' }, 'Edit website ↗'))),
       h('main', { class: 'of-main' },
         me?.preview ? h('p', { class: 'of-banner' }, h('strong', {}, 'Test copy. '), 'You’re on a preview of the site, so the records here are test records, kept apart from your real ones. Invoices made here still go to your real FreeAgent and Wave, so delete any test invoices there.') : null,
         ...content));
@@ -113,7 +113,7 @@ export function mountOffice(root, cfg) {
   function route() {
     const [view, ...rest] = (location.hash.slice(1) || 'home').split('/');
     const arg = decodeURIComponent(rest.join('/'));
-    ({ home, apps: appsView, clients, client: () => clientView(arg), app: () => recordView(arg), new: newRecord, newsletter, settings, diary: () => diaryView(arg), todo: () => todoView(arg), messages: messagesView, contacts: contactsView, mail: () => mailView(arg) }[view] || home)();
+    ({ home, apps: appsView, clients, client: () => clientView(arg), app: () => recordView(arg), new: newRecord, newsletter, settings, diary: () => diaryView(arg), todo: () => todoView(arg), messages: messagesView, contacts: contactsView, tracker: () => trackerView(arg), mail: () => mailView(arg) }[view] || home)();
   }
   const go = (hash) => { if (location.hash === `#${hash}`) route(); else location.hash = hash; };
 
@@ -847,6 +847,175 @@ export function mountOffice(root, cfg) {
     draw();
     if (st.panel === 'import') put(panel, importPanel());
     if (contactsView.flash) { ok(contactsView.flash); contactsView.flash = ''; }
+  }
+
+  // ---------- application tracker ----------
+  // One table per tab (Direct client, Outsourced, UK immigration). The questions on each tab can be
+  // changed under "Edit questions": rename, reorder, add or remove, and add more tabs.
+  async function trackerView(arg) {
+    frame('tracker', h('p', { class: 'muted' }, 'Loading…'));
+    let data;
+    try { data = await get('tracker'); } catch (e) { return frame('tracker', h('p', { class: 'msg err' }, e.message)); }
+    const st = trackerView.st || (trackerView.st = { tab: '', q: '', show: 'open', sort: null });
+    if (arg && data.tabs.some((t) => t.id === arg)) st.tab = arg;
+    if (!data.tabs.some((t) => t.id === st.tab)) st.tab = data.tabs[0].id;
+    const tab = data.tabs.find((t) => t.id === st.tab);
+    const rows = data.rows[tab.id] || [];
+    const msg = h('div', { role: 'status', 'aria-live': 'polite' });
+    const ok = (t) => put(msg, h('p', { class: 'msg ok' }, t));
+    const bad = (t) => put(msg, h('p', { class: 'msg err' }, t));
+    const panel = h('div');
+    const out = h('div');
+    const close = () => put(panel);
+    const reload = (flash) => { trackerView.flash = flash || ''; trackerView(); };
+    const isDue = (c) => c.type === 'date' && /due/i.test(c.label);
+
+    // Suggestions while typing: what's been typed before in a question of the same name, plus countries and services from the website
+    const suggestions = (c) => {
+      const label = c.label.toLowerCase();
+      const set = new Set();
+      for (const t of data.tabs) for (const tc of t.columns) if (tc.label.toLowerCase() === label) for (const r of data.rows[t.id] || []) if (r.values?.[tc.id]) set.add(r.values[tc.id]);
+      if (/country/.test(label)) for (const p of cfg.pages) if (p.country) set.add(p.country);
+      if (/service|applying/.test(label)) for (const p of cfg.pages) if (p.title) set.add(p.title);
+      return [...set].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })).slice(0, 300);
+    };
+    const show = (c, v) => !v ? '' : c.type === 'date' ? fmtDate(v) : v;
+
+    // ----- add / edit a row -----
+    const rowForm = (r) => {
+      const els = {};
+      const firstDate = tab.columns.find((c) => c.type === 'date');
+      const field = (c) => {
+        const v = r ? r.values?.[c.id] || '' : (c === firstDate ? localToday() : '');
+        let el;
+        if (c.type === 'date') el = h('input', { type: 'date', value: v });
+        else if (c.type === 'choice') el = h('select', {}, h('option', { value: '' }, '–'), (c.options || []).map((o) => h('option', { value: o, selected: o === v }, o)), v && !(c.options || []).includes(v) ? h('option', { value: v, selected: true }, v) : null);
+        else if (c.type === 'notes') el = h('textarea', {}, v);
+        else if (c.type === 'number') el = h('input', { type: 'text', inputmode: 'decimal', value: v });
+        else {
+          const listId = `tl-${c.id}`;
+          el = h('input', { type: 'text', value: v, list: listId, autocomplete: 'off' });
+          return h('label', { class: 'f', style: c.type === 'notes' ? 'grid-column:1/-1' : null }, c.label, (els[c.id] = el), h('datalist', { id: listId }, suggestions(c).map((s) => h('option', { value: s }))));
+        }
+        return h('label', { class: 'f', style: c.type === 'notes' ? 'grid-column:1/-1' : null }, c.label, (els[c.id] = el));
+      };
+      const doneBox = h('input', { type: 'checkbox', checked: !!r?.done });
+      const save = async (btn, again) => {
+        btn.disabled = true;
+        try {
+          await api('tracker-row-save', { tab: tab.id, id: r?.id, done: doneBox.checked, values: Object.fromEntries(Object.entries(els).map(([k, el]) => [k, el.value])) });
+          if (again) { trackerView.again = true; }
+          reload(r ? 'Saved.' : 'Added.');
+        } catch (e) { btn.disabled = false; bad(e.message); }
+      };
+      const form = h('section', { class: 'card stack', style: 'gap:12px;margin-bottom:12px;border-left:4px solid var(--gold)' },
+        h('h2', { style: 'margin:0' }, r ? `Edit · ${tab.name}` : `Add to ${tab.name}`),
+        h('div', { class: 'fields' }, tab.columns.map(field)),
+        h('label', { class: 'row small' }, doneBox, 'Finished (moves it to the Finished list)'),
+        r?.by || r?.created ? h('p', { class: 'small muted', style: 'margin:0' }, `Added ${fmtDateTime(r.created)}${r.by ? ` by ${r.by}` : ''}${r.updated && r.updated !== r.created ? ` · last changed ${fmtDateTime(r.updated)}` : ''}`) : null,
+        h('div', { class: 'row', style: 'justify-content:space-between' },
+          r ? h('button', { class: 'btn link small', onclick: async () => { if (!confirm('Delete this row?')) return; try { await api('tracker-row-delete', { tab: tab.id, id: r.id }); reload('Row deleted.'); } catch (e) { bad(e.message); } } }, 'Delete') : h('span'),
+          h('div', { class: 'row' },
+            h('button', { class: 'btn', onclick: close }, 'Cancel'),
+            r ? null : h('button', { class: 'btn', onclick: (e) => save(e.currentTarget, true) }, 'Save & add another'),
+            h('button', { class: 'btn primary', onclick: (e) => save(e.currentTarget) }, r ? 'Save' : 'Add'))));
+      setTimeout(() => form.querySelector('input:not([type=date]):not([type=checkbox]), select, textarea')?.focus(), 30);
+      return form;
+    };
+
+    // ----- edit the questions on a tab (or make a new tab) -----
+    const questionsForm = (t) => {
+      const cols = (t ? t.columns : [{ label: 'Date', type: 'date' }, { label: 'Name', type: 'text' }]).map((c) => ({ ...c, options: (c.options || []).join(', ') }));
+      const name = h('input', { type: 'text', value: t ? t.name : '', placeholder: 'For example: Document legalisation' });
+      const list = h('div', { class: 'stack', style: 'gap:8px' });
+      const typeNames = { text: 'Text', date: 'Date', choice: 'Choice (pick one)', number: 'Number', notes: 'Notes (long text)' };
+      const draw = () => put(list, cols.map((c, i) => h('div', { class: 'box', style: 'display:grid;grid-template-columns:minmax(140px,2fr) minmax(130px,1fr) auto;gap:8px;align-items:center' },
+        h('input', { type: 'text', value: c.label, placeholder: 'Question', 'aria-label': 'Question', oninput: (e) => { c.label = e.target.value; } }),
+        h('select', { 'aria-label': 'Type of answer', onchange: (e) => { c.type = e.target.value; draw(); } }, data.types.map((ty) => h('option', { value: ty, selected: ty === (c.type || 'text') }, typeNames[ty] || ty))),
+        h('span', { class: 'row', style: 'gap:2px;flex-wrap:nowrap' },
+          h('button', { class: 'btn small', type: 'button', disabled: !i, 'aria-label': 'Move up', onclick: () => { [cols[i - 1], cols[i]] = [cols[i], cols[i - 1]]; draw(); } }, '↑'),
+          h('button', { class: 'btn small', type: 'button', disabled: i === cols.length - 1, 'aria-label': 'Move down', onclick: () => { [cols[i + 1], cols[i]] = [cols[i], cols[i + 1]]; draw(); } }, '↓'),
+          h('button', { class: 'btn small', type: 'button', 'aria-label': `Remove ${c.label}`, onclick: () => { if (cols.length === 1) return bad('A tab needs at least one question.'); if (c.id && !confirm(`Remove “${c.label}” from this tab? Its answers will stop showing in the table. (To change the wording, just edit the name instead.)`)) return; cols.splice(i, 1); draw(); } }, '✕')),
+        c.type === 'choice' ? h('input', { type: 'text', value: c.options, placeholder: 'Choices, separated by commas: Post, Collect', 'aria-label': 'Choices', style: 'grid-column:1/-1', oninput: (e) => { c.options = e.target.value; } }) : null)));
+      draw();
+      const save = async (btn) => {
+        btn.disabled = true;
+        try {
+          const r = await api('tracker-tab-save', { id: t?.id, name: name.value, columns: cols.map((c) => ({ id: c.id, label: c.label, type: c.type || 'text', options: c.options })) });
+          st.tab = r.tab.id; reload(t ? 'Questions saved.' : `Tab “${r.tab.name}” added.`);
+        } catch (e) { btn.disabled = false; bad(e.message); }
+      };
+      return h('section', { class: 'card stack', style: 'gap:12px;margin-bottom:12px;border-left:4px solid var(--gold)' },
+        h('h2', { style: 'margin:0' }, t ? `Questions on ${t.name}` : 'New tab'),
+        h('label', { class: 'f', style: 'max-width:360px' }, 'Tab name', name),
+        list,
+        h('div', {}, h('button', { class: 'btn', type: 'button', onclick: () => { cols.push({ label: '', type: 'text', options: '' }); draw(); list.lastChild?.querySelector('input')?.focus(); } }, '+ Add a question')),
+        h('p', { class: 'small muted', style: 'margin:0' }, 'Use Date for dates (a question with “due” in its name turns red once the date has passed), Choice for a fixed list like Post / Collect, and Notes for longer text.'),
+        h('div', { class: 'row', style: 'justify-content:space-between' },
+          t ? h('button', { class: 'btn link small', onclick: async () => { if (!confirm(`Delete the ${t.name} tab? This only works once it has no rows.`)) return; try { await api('tracker-tab-delete', { id: t.id }); st.tab = ''; reload('Tab deleted.'); } catch (e) { bad(e.message); } } }, 'Delete this tab') : h('span'),
+          h('div', { class: 'row' }, h('button', { class: 'btn', onclick: close }, 'Cancel'), h('button', { class: 'btn primary', onclick: (e) => save(e.currentTarget) }, 'Save'))));
+    };
+
+    // ----- download the tab for Excel -----
+    const download = () => {
+      const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const ukDate = (v) => (/^\d{4}-\d{2}-\d{2}$/.test(v || '') ? v.split('-').reverse().join('/') : v || '');
+      const lines = [[...tab.columns.map((c) => c.label), 'Finished'].map(q).join(',')]
+        .concat(rows.map((r) => [...tab.columns.map((c) => (c.type === 'date' ? ukDate(r.values?.[c.id]) : r.values?.[c.id] || '')), r.done ? 'Yes' : ''].map(q).join(',')));
+      const url = URL.createObjectURL(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
+      const a = h('a', { href: url, download: `Tracker ${tab.name} ${localToday()}.csv` });
+      document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+
+    // ----- the table -----
+    const draw = () => {
+      const t = st.q.trim().toLowerCase();
+      let list = rows.filter((r) => (st.show === 'all' || (st.show === 'done' ? r.done : !r.done)) && (!t || Object.values(r.values || {}).some((v) => String(v).toLowerCase().includes(t))));
+      if (st.sort && tab.columns.some((c) => c.id === st.sort.id)) {
+        const { id, dir } = st.sort;
+        list = list.slice().sort((a, b) => dir * String(a.values?.[id] || '').localeCompare(String(b.values?.[id] || ''), 'en', { numeric: true, sensitivity: 'base' }));
+      }
+      const now = localToday();
+      const head = (c) => h('th', { style: 'cursor:pointer;white-space:nowrap', title: 'Sort', onclick: () => { st.sort = st.sort?.id === c.id ? (st.sort.dir === 1 ? { id: c.id, dir: -1 } : null) : { id: c.id, dir: 1 }; draw(); } },
+        c.label, st.sort?.id === c.id ? (st.sort.dir === 1 ? ' ▲' : ' ▼') : '');
+      put(out, list.length ? h('div', { class: 'tablebox' }, h('table', {},
+        h('thead', {}, h('tr', {}, h('th', { style: 'width:34px' }, h('span', { class: 'sr' }, 'Finished')), tab.columns.map(head))),
+        h('tbody', {}, list.map((r) => h('tr', { class: 'click', tabindex: '0', style: r.done ? 'opacity:.6' : null,
+          onclick: () => { put(panel, rowForm(r)); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
+          onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) e.currentTarget.click(); } },
+          h('td', { onclick: (e) => e.stopPropagation() }, h('input', { type: 'checkbox', checked: !!r.done, 'aria-label': 'Finished', style: 'width:20px;height:20px;accent-color:var(--green)', onchange: async (e) => {
+            try { await api('tracker-row-done', { tab: tab.id, id: r.id, done: e.target.checked }); r.done = e.target.checked; draw(); ok(r.done ? 'Moved to Finished.' : 'Moved back to Open.'); } catch (ex) { e.target.checked = !e.target.checked; bad(ex.message); }
+          } })),
+          tab.columns.map((c) => {
+            const v = r.values?.[c.id] || '';
+            if (isDue(c) && v && !r.done && v <= now) return h('td', {}, h('span', { class: 'tag due' }, v === now ? `Today` : show(c, v)));
+            return h('td', { style: c.type === 'notes' ? 'max-width:280px;white-space:pre-wrap' : c.type === 'date' ? 'white-space:nowrap' : null }, show(c, v));
+          })))))) : h('p', { class: 'muted' }, rows.length ? (t ? 'Nothing matches.' : st.show === 'done' ? 'Nothing finished yet.' : 'Nothing open. Press + Add to start.') : `Nothing on ${tab.name} yet. Press + Add to start.`),
+      list.length ? h('p', { class: 'small muted', style: 'margin:8px 0 0' }, `${list.length} row${list.length === 1 ? '' : 's'}. Tap a row to change it; tick the box when it’s finished.`) : null);
+    };
+
+    const search = h('input', { type: 'search', placeholder: 'Search this tab', 'aria-label': 'Search this tab', value: st.q });
+    search.addEventListener('input', () => { st.q = search.value; draw(); });
+    const pill = (on, label, click) => h('button', { type: 'button', class: 'pill small', 'aria-pressed': String(on), onclick: click }, label);
+    const openCount = (id) => (data.rows[id] || []).filter((r) => !r.done).length;
+    frame('tracker',
+      h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Application tracker'), h('p', { class: 'muted' }, 'Where each application is up to.')),
+        h('button', { class: 'btn primary', onclick: () => { put(panel, rowForm()); } }, `+ Add to ${tab.name}`)),
+      h('div', { class: 'pills', role: 'tablist', 'aria-label': 'Tracker tabs', style: 'margin-bottom:12px' },
+        data.tabs.map((t) => h('button', { type: 'button', role: 'tab', class: 'pill', 'aria-selected': String(t.id === tab.id), 'aria-pressed': String(t.id === tab.id), onclick: () => { st.tab = t.id; st.sort = null; go(`tracker/${t.id}`); } },
+          t.name, ' ', openCount(t.id) ? h('span', { class: 'small', style: 'opacity:.8' }, `(${openCount(t.id)})`) : null)),
+        h('button', { type: 'button', class: 'pill', style: 'border-style:dashed', onclick: () => put(panel, questionsForm()) }, '+ New tab')),
+      msg, panel,
+      h('section', { class: 'card stack' },
+        h('div', { class: 'row' }, h('div', { style: 'flex:2 1 220px' }, search),
+          h('div', { class: 'pills' }, pill(st.show === 'open', 'Open', () => { st.show = 'open'; trackerView(); }), pill(st.show === 'done', 'Finished', () => { st.show = 'done'; trackerView(); }), pill(st.show === 'all', 'All', () => { st.show = 'all'; trackerView(); }))),
+        out,
+        h('div', { class: 'row', style: 'border-top:1px solid var(--line);padding-top:12px' },
+          h('button', { class: 'btn small', onclick: () => { put(panel, questionsForm(tab)); panel.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, 'Edit questions'),
+          rows.length ? h('button', { class: 'btn small', onclick: download }, 'Download for Excel') : null)));
+    draw();
+    if (trackerView.flash) { ok(trackerView.flash); trackerView.flash = ''; }
+    if (trackerView.again) { trackerView.again = false; put(panel, rowForm()); }
   }
 
   // ---------- phone messages ----------
