@@ -877,6 +877,7 @@ export function mountOffice(root, cfg) {
       for (const t of data.tabs) for (const tc of t.columns) if (tc.label.toLowerCase() === label) for (const r of data.rows[t.id] || []) if (r.values?.[tc.id]) set.add(r.values[tc.id]);
       if (/country/.test(label)) for (const p of cfg.pages) if (p.country) set.add(p.country);
       if (/service|applying/.test(label)) for (const p of cfg.pages) if (p.title) set.add(p.title);
+      if (/name/.test(label)) for (const a of apps) if (a.name) set.add(titleCase(a.name));
       return [...set].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })).slice(0, 300);
     };
     const show = (c, v) => !v ? '' : c.type === 'date' ? fmtDate(v) : v;
@@ -919,6 +920,16 @@ export function mountOffice(root, cfg) {
             h('button', { class: 'btn', onclick: close }, 'Cancel'),
             r ? null : h('button', { class: 'btn', onclick: (e) => save(e.currentTarget, true) }, 'Save & add another'),
             h('button', { class: 'btn primary', onclick: (e) => save(e.currentTarget) }, r ? 'Save' : 'Add'))));
+      // Picking a client who sent a website form fills in their country and service, if those are still empty
+      const nameCol = tab.columns.find((c) => c.type === 'text' && /name/i.test(c.label));
+      if (nameCol && els[nameCol.id]) els[nameCol.id].addEventListener('change', () => {
+        const typed = els[nameCol.id].value.trim().toLowerCase();
+        const a = typed && apps.find((x) => String(x.name || '').trim().toLowerCase() === typed);
+        if (!a) return;
+        const fill = (re, v) => { const c = tab.columns.find((x) => x.type === 'text' && re.test(x.label)); if (c && v && els[c.id] && !els[c.id].value) els[c.id].value = v; };
+        fill(/country/i, a.country ? titleCase(a.country) : '');
+        fill(/service|applying/i, a.service || a.formTitle || '');
+      });
       setTimeout(() => form.querySelector('input:not([type=date]):not([type=checkbox]), select, textarea')?.focus(), 30);
       return form;
     };
@@ -1000,7 +1011,9 @@ export function mountOffice(root, cfg) {
     const openCount = (id) => (data.rows[id] || []).filter((r) => !r.done).length;
     frame('tracker',
       h('div', { class: 'head' }, h('div', {}, h('h1', {}, 'Application tracker'), h('p', { class: 'muted' }, 'Where each application is up to.')),
-        h('button', { class: 'btn primary', onclick: () => { put(panel, rowForm()); } }, `+ Add to ${tab.name}`)),
+        h('div', { class: 'row' },
+          h('button', { class: 'btn', onclick: () => put(panel, questionsForm(tab)) }, 'Edit questions'),
+          h('button', { class: 'btn primary', onclick: () => { put(panel, rowForm()); } }, `+ Add to ${tab.name}`))),
       h('div', { class: 'pills', role: 'tablist', 'aria-label': 'Tracker tabs', style: 'margin-bottom:12px' },
         data.tabs.map((t) => h('button', { type: 'button', role: 'tab', class: 'pill', 'aria-selected': String(t.id === tab.id), 'aria-pressed': String(t.id === tab.id), onclick: () => { st.tab = t.id; st.sort = null; go(`tracker/${t.id}`); } },
           t.name, ' ', openCount(t.id) ? h('span', { class: 'small', style: 'opacity:.8' }, `(${openCount(t.id)})`) : null)),

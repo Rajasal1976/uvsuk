@@ -14,6 +14,7 @@ export const TYPES = ['text', 'date', 'choice', 'number', 'notes'];
 const col = (id, label, type = 'text', options) => ({ id, label, type, ...(options ? { options } : {}) });
 const DIRECT = [
   col('date', 'Date', 'date'),
+  col('client', 'Client name'),
   col('country', 'Country'),
   col('service', 'Service'),
   col('submitted', 'Date submitted', 'date'),
@@ -23,12 +24,27 @@ const DIRECT = [
 export const DEFAULT_TABS = [
   { id: 'direct', name: 'Direct client', columns: DIRECT },
   { id: 'outsourced', name: 'Outsourced', columns: [...DIRECT, col('outsourcedTo', 'Outsourced to')] },
-  { id: 'ukimm', name: 'UK immigration', columns: [col('date', 'Date', 'date'), col('name', 'Name'), col('applyingFor', 'Applying for'), col('completed', 'Date completed', 'date')] },
+  { id: 'ukimm', name: 'UK immigration', columns: [col('date', 'Date', 'date'), col('name', 'Client name'), col('applyingFor', 'Applying for'), col('completed', 'Date completed', 'date')] },
 ];
 
 export async function readTabs(store) {
   const saved = await store.get('tracker/tabs', { type: 'json' });
-  return Array.isArray(saved) && saved.length ? saved : DEFAULT_TABS;
+  if (!(Array.isArray(saved) && saved.length)) return DEFAULT_TABS;
+  // Client name was added after the tracker went live: put it on Direct client and Outsourced once
+  let changed = false;
+  for (const t of saved) {
+    if (t.id === 'ukimm' && !t.nameAdded) {
+      const n = t.columns.find((c) => c.id === 'name' && c.label === 'Name');
+      if (n) n.label = 'Client name';
+      t.nameAdded = true; changed = true;
+      continue;
+    }
+    if (!['direct', 'outsourced'].includes(t.id) || t.nameAdded) continue;
+    if (!t.columns.some((c) => c.id === 'client' || /name/i.test(c.label))) t.columns.splice(t.columns[0]?.type === 'date' ? 1 : 0, 0, col('client', 'Client name'));
+    t.nameAdded = true; changed = true;
+  }
+  if (changed) await store.setJSON('tracker/tabs', saved);
+  return saved;
 }
 const readRows = async (store, tabId) => (await store.get(`tracker/rows/${tabId}`, { type: 'json' })) || [];
 const knownTab = async (store, tabId) => { if (!(await readTabs(store)).some((t) => t.id === tabId)) throw err('Tab not found', 404); };
