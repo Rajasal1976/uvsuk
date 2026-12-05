@@ -2,6 +2,7 @@
 // Skilled Worker job checker and A to Z of every occupation, each linking to its own page.
 // Text and SEO are edited in the admin (content/pages/skilled-worker-jobs.json).
 import ToolPage from '../../components/ToolPage.astro';
+import NoJobsNotice from '../../components/NoJobsNotice.astro';
 import SkilledWorkerChecker from '../../components/SkilledWorkerChecker.astro';
 import content from '../../../content/pages/skilled-worker-jobs.json';
 import { occupations } from '../../data/occupations.js';
@@ -14,6 +15,7 @@ const groups = [
 ].map(([s, label]) => [label, occupations.filter((o) => o.s === s).sort((a, b) => a.t.localeCompare(b.t))]);
 ---
 <ToolPage content={content} slug="skilled-worker-jobs">
+  <NoJobsNotice slot="top" />
   <SkilledWorkerChecker jobBase="/skilled-worker-jobs/" />
   <section slot="after">
     <h2>Every Skilled Worker occupation, A to Z</h2>

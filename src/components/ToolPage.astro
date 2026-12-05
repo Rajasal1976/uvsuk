@@ -18,6 +18,7 @@ const related = (pageBySlug[slug]?.related || []).map((r) => pageBySlug[r]).filt
 <div class="page-head has-bar has-flag">
 <div class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/uk-visa-services/">UK Visas</a></nav>
+<slot name="top" />
 <h1>{content.h1}</h1>
 {content.intro && <p class="lead">{content.intro}</p>}
 <HeadFlag country="UK" applyUrl="none" /></div></div>

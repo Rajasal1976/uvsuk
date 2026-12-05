@@ -5,6 +5,7 @@
 import Page from '../../layouts/Page.astro';
 import Faq from '../../components/Faq.astro';
 import OfficePanel from '../../components/OfficePanel.astro';
+import NoJobsNotice from '../../components/NoJobsNotice.astro';
 import { site } from '../../data/site.js';
 import { occupations, UPDATED } from '../../data/occupations.js';
 
@@ -63,6 +64,7 @@ const related = occupations.filter((x) => x.soc !== o.soc && x.soc.slice(0, 2) =
 <div class="page-head">
 <div class="wrap">
 <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a> / <a href="/skilled-worker-jobs/">Skilled Worker jobs</a></nav>
+<NoJobsNotice />
 <h1>{name}: Skilled Worker visa eligibility</h1>
 <p class="lead">{answer}</p>
 </div></div>
