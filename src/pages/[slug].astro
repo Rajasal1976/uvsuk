@@ -16,6 +16,7 @@ import PriceCalculator from '../components/PriceCalculator.astro';
 import GuideSections from '../components/GuideSections.astro';
 import DocumentsTable from '../components/DocumentsTable.astro';
 import OfficePanel from '../components/OfficePanel.astro';
+import NoJobsNotice from '../components/NoJobsNotice.astro';
 import OnThisPage from '../components/OnThisPage.astro';
 import { sectionId } from '../lib/section-id.js';
 import { pages, pageBySlug } from '../data/pages.js';
@@ -27,6 +28,9 @@ export function getStaticPaths() {
 }
 
 const { p } = Astro.props;
+// Skilled Worker and sponsorship pages: show the "we do not find jobs or sponsors" notice at the top
+const noJobsSlugs = ['skilled-worker-visa-extension-uk', 'skilled-worker-dependant-visa', 'care-worker-visa-extension', 'care-worker-dependant-visa', 'chef-visa-extension-uk', 'work-visa-uk', 'hire-foreign-nationals-uk', 'sponsor-licence-application', 'sponsor-licence-by-industry', 'sponsor-licence-care-homes', 'sponsor-licence-construction', 'sponsor-licence-it-technology', 'sponsor-licence-restaurants', 'sponsor-licence-compliance'];
+const showNoJobs = noJobsSlugs.includes(p.slug);
 const hubFor = { uk: ['UK Visas', '/uk-visa-services/'], employer: ['Employers', '/hire-foreign-nationals-uk/'], worldwide: ['Worldwide Visas', '/worldwide-visas/'] };
 const hub = hubFor[p.group];
 const showCrumb = hub && hub[1] !== `/${p.slug}/`;
@@ -65,6 +69,7 @@ const tocItems = p.group === 'company' ? [] : [
     <div class:list={['page-head', { 'has-bar': withBar, 'has-flag': hasFlag }]}>
       <div class="wrap">
         <nav class="crumbs" aria-label="Breadcrumb"><a href="/">Home</a>{showCrumb && <> / <a href={hub[1]}>{hub[0]}</a></>}{countryCrumb && <> / <a href={countryCrumb[1]}>{countryCrumb[0]}</a></>}</nav>
+        {showNoJobs && <NoJobsNotice />}
         <h1>{p.h1}</h1>
         {p.intro && <p class="lead">{p.intro}</p>}
         {!withBar && <ApplyButton url={p.applyButton} />}
